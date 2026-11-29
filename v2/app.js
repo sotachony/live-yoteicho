@@ -212,17 +212,35 @@ function mapPool(){
   const hi = mapSpan==="week"?addDays(TODAY,6):mapSpan==="month"?addDays(TODAY,30):"9999-12-31";
   return pool().filter(e=>e.d>=TODAY&&e.d<=hi);
 }
-function zoomMap(z, cx, cy){
-  z=Math.max(0,Math.min(MAP_Z.length-1,z)); const sc=document.getElementById("mscroll"); if(!sc){ mapZ=z; return; }
-  const old=MAP_Z[mapZ], nw=MAP_Z[z];
+// 地図の拡大率（1〜4.6倍の間をなめらかに変える）
+let mapS=1, mapAnim=0, mapRaf=0, mapPend=null;
+function setMapScale(s, cx, cy){
+  s=Math.max(MAP_Z[0],Math.min(MAP_Z[MAP_Z.length-1],s)); const sc=document.getElementById("mscroll"); if(!sc){ mapS=s; return; }
   const px=(cx??sc.clientWidth/2), py=(cy??sc.clientHeight/2);
-  const fx=(sc.scrollLeft+px)/old, fy=(sc.scrollTop+py)/old;   // 拡大の中心を保つ
-  mapZ=z; sc.style.setProperty("--mz",nw); scaleMarks();
-  sc.scrollLeft=fx*nw-px; sc.scrollTop=fy*nw-py; mapScroll=[sc.scrollLeft,sc.scrollTop];
+  const fx=(sc.scrollLeft+px)/mapS, fy=(sc.scrollTop+py)/mapS;   // 拡大の中心を保つ
+  mapS=s; sc.style.setProperty("--mz",s); scaleMarks();
+  sc.scrollLeft=fx*s-px; sc.scrollTop=fy*s-py; mapScroll=[sc.scrollLeft,sc.scrollTop];
+  mapZ=MAP_Z.reduce((b,v,i)=>Math.abs(v-s)<Math.abs(MAP_Z[b]-s)?i:b,0);
+}
+// 指の動きに合わせて、画面の書き換えは1コマに1回だけ
+function queueMapScale(s,cx,cy){ mapPend=[s,cx,cy]; if(!mapRaf) mapRaf=requestAnimationFrame(()=>{ mapRaf=0; const p=mapPend; mapPend=null; if(p) setMapScale(p[0],p[1],p[2]); }); }
+// ボタンのときは0.25秒かけてなめらかに
+function animateMapScale(to, cx, cy){
+  cancelAnimationFrame(mapAnim); const from=mapS, t0=performance.now(), D=250;
+  const step=now=>{ const t=Math.min(1,(now-t0)/D), e=1-Math.pow(1-t,3); setMapScale(from+(to-from)*e,cx,cy); if(t<1) mapAnim=requestAnimationFrame(step); };
+  mapAnim=requestAnimationFrame(step);
+}
+function zoomMap(z, cx, cy){
+  // z: 0=元の大きさ、それ以外は今の大きさから1段階ずつ
+  let to;
+  if(z===0) to=MAP_Z[0];
+  else if(z>mapZ||z===mapZ+1){ to=MAP_Z.find(v=>v>mapS+0.01)??MAP_Z[MAP_Z.length-1]; }
+  else { to=[...MAP_Z].reverse().find(v=>v<mapS-0.01)??MAP_Z[0]; }
+  animateMapScale(to,cx,cy);
 }
 // 拡大しても丸と文字は大きくしない（重なっていた都市が離れて見えるように）
 function scaleMarks(){
-  const k=1/Math.sqrt(MAP_Z[mapZ]);
+  const k=1/Math.sqrt(mapS);
   document.querySelectorAll("#mscroll g.mdot").forEach(g=>{
     const x=+g.dataset.x, y=+g.dataset.y, r=(+g.dataset.r)*k;
     const c=g.querySelector("circle"), n=g.querySelector("text.n"), l=g.querySelector("text.l");
@@ -236,33 +254,41 @@ function scaleMarks(){
 // 止めないとページごと拡大するので、地図の上で始まった2本指の操作はすべて止めて、地図だけを拡大する
 (function(){
   // 地図の上の指の操作は、ブラウザに任せずすべてここで処理する（iPhoneがページごと拡大しないように）
-  // 1本指：地図を動かす（地図の端まで来たら、そのぶんページを動かす）／2本指：地図だけ拡大・縮小
-  let d0=0, z0=0, inMap=false, pan=null;
+  // 1本指：地図を動かす（離したあとも少しすべる）／2本指：地図だけ拡大・縮小（指に合わせて連続で）
+  let d0=0, s0=1, inMap=false, pan=null, vx=0, vy=0, lt=0, glide=0;
   const onMap=t=>!!(t&&t.closest&&t.closest("#mscroll"));
   const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const moveBy=(sc,dx,dy)=>{ const t0=sc.scrollTop; sc.scrollLeft+=dx; sc.scrollTop+=dy; const rest=dy-(sc.scrollTop-t0); if(Math.abs(rest)>0.5) window.scrollBy(0,rest); mapScroll=[sc.scrollLeft,sc.scrollTop]; };
   document.addEventListener("touchstart",e=>{
     if(![...e.touches].some(t=>onMap(t.target))) return;
-    inMap=true;
-    if(e.touches.length>=2){ e.preventDefault(); d0=dist(e.touches); z0=mapZ; pan=null; }
-    else pan={x:e.touches[0].clientX,y:e.touches[0].clientY};
+    inMap=true; cancelAnimationFrame(glide); cancelAnimationFrame(mapAnim);
+    if(e.touches.length>=2){ e.preventDefault(); d0=dist(e.touches); s0=mapS; pan=null; }
+    else { pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; vx=vy=0; lt=performance.now(); }
   },{passive:false});
   document.addEventListener("touchmove",e=>{
     if(!inMap) return;
     e.preventDefault();
     const sc=document.getElementById("mscroll"); if(!sc) return;
     if(e.touches.length===1&&pan){
-      const x=e.touches[0].clientX, y=e.touches[0].clientY, dx=pan.x-x, dy=pan.y-y; pan={x,y};
-      const l0=sc.scrollLeft, t0=sc.scrollTop; sc.scrollLeft+=dx; sc.scrollTop+=dy;
-      const restY=dy-(sc.scrollTop-t0); if(Math.abs(restY)>0.5) window.scrollBy(0,restY);
-      mapScroll=[sc.scrollLeft,sc.scrollTop]; return;
+      const x=e.touches[0].clientX, y=e.touches[0].clientY, dx=pan.x-x, dy=pan.y-y, now=performance.now(), dt=Math.max(1,now-lt);
+      pan={x,y}; lt=now; vx=0.8*(dx/dt)+0.2*vx; vy=0.8*(dy/dt)+0.2*vy;
+      moveBy(sc,dx,dy); return;
     }
     if(e.touches.length!==2||!d0) return;
     const r=sc.getBoundingClientRect(), cx=(e.touches[0].clientX+e.touches[1].clientX)/2-r.left, cy=(e.touches[0].clientY+e.touches[1].clientY)/2-r.top;
-    const want=MAP_Z[z0]*dist(e.touches)/d0; let best=0;
-    MAP_Z.forEach((v,i)=>{ if(Math.abs(v-want)<Math.abs(MAP_Z[best]-want)) best=i; });
-    if(best!==mapZ) zoomMap(best,cx,cy);
+    queueMapScale(s0*dist(e.touches)/d0,cx,cy);
   },{passive:false});
-  const end=e=>{ if(e.touches.length===0){ inMap=false; d0=0; pan=null; } else if(e.touches.length===1&&inMap){ d0=0; pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; } };
+  const end=e=>{
+    if(e.touches.length===0){
+      const sc=document.getElementById("mscroll");
+      if(inMap&&pan&&sc&&performance.now()-lt<80&&Math.hypot(vx,vy)>0.15){  // 指を離したあと、すこしすべらせる
+        let px=vx*16, py=vy*16;
+        const step=()=>{ px*=0.92; py*=0.92; moveBy(sc,px,py); if(Math.hypot(px,py)>0.5) glide=requestAnimationFrame(step); };
+        glide=requestAnimationFrame(step);
+      }
+      inMap=false; d0=0; pan=null;
+    } else if(e.touches.length===1&&inMap){ d0=0; pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; vx=vy=0; lt=performance.now(); }
+  };
   document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
   ["gesturestart","gesturechange","gestureend"].forEach(n=>document.addEventListener(n,e=>{ if(inMap||onMap(e.target)) e.preventDefault(); },{passive:false}));
   // 地図の上でのダブルタップ拡大も止める
@@ -292,7 +318,7 @@ function renderMap(){
   const list=mapCity?(by[mapCity]||[]):[];
   return `<div class="span">${[["week","1週間"],["month","1か月"],["all","すべて"]].map(([k,l])=>`<button type="button" class="chip ${mapSpan===k?'on':''}" data-ms="${k}">${l}</button>`).join("")}</div>
    <div class="jmap"><div class="mzoom"><button type="button" data-mz="1" aria-label="地図を拡大">＋</button><button type="button" data-mz="-1" aria-label="地図を縮小">−</button><button type="button" class="rs" data-mz="0" aria-label="地図を元の大きさに">元に</button></div>
-   <div class="mscroll" id="mscroll" style="--mz:${MAP_Z[mapZ]}"><svg viewBox="0 0 380 350" role="img" aria-label="日本地図（都市ごとの予定の数）">${land}${dots}${inset}</svg></div></div>
+   <div class="mscroll" id="mscroll" style="--mz:${mapS}"><svg viewBox="0 0 380 350" role="img" aria-label="日本地図（都市ごとの予定の数）">${land}${dots}${inset}</svg></div></div>
    <p class="note" style="margin:0 0 6px">丸の数字はその都市の予定の数。丸か下のボタンをタップすると一覧が出ます。</p>
    <div class="cities">${order.map(c=>`<button type="button" class="${c===mapCity?'on':''}" data-city="${c}">${c==="不明"?"会場未定・不明":c}<b>${by[c].length}</b></button>`).join("")||'<span class="note">この期間の予定はありません</span>'}</div>
    ${mapCity?cityDays(list):""}`;
