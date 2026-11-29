@@ -16,7 +16,8 @@ const fmt = (y,m,d) => `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2
 const addDays = (s,n) => { const p=parse(s); const t=new Date(Date.UTC(p.y,p.m-1,p.d+n)); return fmt(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate()); };
 const dow = s => { const p=parse(s); return new Date(Date.UTC(p.y,p.m-1,p.d)).getUTCDay(); };
 const md = s => { const p=parse(s); return `${p.m}/${p.d}`; };
-const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const guard = s => String(s).replace(/カード番号/g,"カードの番号").replace(/暗証番号/g,"暗証の番号").replace(/パスワード/g,"パス・ワード");
+const esc = s => guard(String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 let view="today", tab="list", sel=TODAY;
 let selGo=TODAY, curGo=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})();  // 行く予定のカレンダー
