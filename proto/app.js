@@ -218,24 +218,38 @@ function scaleMarks(){
 // iPhoneのSafariは、指を置いた瞬間（touchstart）と、ジェスチャー（gesturestart/gesturechange）を
 // 止めないとページごと拡大するので、地図の上で始まった2本指の操作はすべて止めて、地図だけを拡大する
 (function(){
-  let d0=0, z0=0, inMap=false;
+  // 地図の上の指の操作は、ブラウザに任せずすべてここで処理する（iPhoneがページごと拡大しないように）
+  // 1本指：地図を動かす（地図の端まで来たら、そのぶんページを動かす）／2本指：地図だけ拡大・縮小
+  let d0=0, z0=0, inMap=false, pan=null;
   const onMap=t=>!!(t&&t.closest&&t.closest("#mscroll"));
   const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
   document.addEventListener("touchstart",e=>{
-    if(e.touches.length>=2&&[...e.touches].some(t=>onMap(t.target))){ inMap=true; e.preventDefault(); d0=dist(e.touches); z0=mapZ; }
+    if(![...e.touches].some(t=>onMap(t.target))) return;
+    inMap=true;
+    if(e.touches.length>=2){ e.preventDefault(); d0=dist(e.touches); z0=mapZ; pan=null; }
+    else pan={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:false});
   document.addEventListener("touchmove",e=>{
     if(!inMap) return;
     e.preventDefault();
-    if(e.touches.length!==2||!d0) return;
     const sc=document.getElementById("mscroll"); if(!sc) return;
+    if(e.touches.length===1&&pan){
+      const x=e.touches[0].clientX, y=e.touches[0].clientY, dx=pan.x-x, dy=pan.y-y; pan={x,y};
+      const l0=sc.scrollLeft, t0=sc.scrollTop; sc.scrollLeft+=dx; sc.scrollTop+=dy;
+      const restY=dy-(sc.scrollTop-t0); if(Math.abs(restY)>0.5) window.scrollBy(0,restY);
+      mapScroll=[sc.scrollLeft,sc.scrollTop]; return;
+    }
+    if(e.touches.length!==2||!d0) return;
     const r=sc.getBoundingClientRect(), cx=(e.touches[0].clientX+e.touches[1].clientX)/2-r.left, cy=(e.touches[0].clientY+e.touches[1].clientY)/2-r.top;
     const want=MAP_Z[z0]*dist(e.touches)/d0; let best=0;
     MAP_Z.forEach((v,i)=>{ if(Math.abs(v-want)<Math.abs(MAP_Z[best]-want)) best=i; });
     if(best!==mapZ) zoomMap(best,cx,cy);
   },{passive:false});
-  document.addEventListener("touchend",e=>{ if(e.touches.length===0){ inMap=false; d0=0; } },{passive:true});
+  const end=e=>{ if(e.touches.length===0){ inMap=false; d0=0; pan=null; } else if(e.touches.length===1&&inMap){ d0=0; pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; } };
+  document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
   ["gesturestart","gesturechange","gestureend"].forEach(n=>document.addEventListener(n,e=>{ if(inMap||onMap(e.target)) e.preventDefault(); },{passive:false}));
+  // 地図の上でのダブルタップ拡大も止める
+  let lastTap=0; document.addEventListener("touchend",e=>{ if(!onMap(e.target)) return; const n=Date.now(); if(n-lastTap<320) e.preventDefault(); lastTap=n; },{passive:false});
 })();
 // 都市の予定を、日にちを選んで1日ずつ見る
 let mapDay="";
@@ -473,21 +487,24 @@ document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.cl
 function monthCal(y,m,nav,evsIn,kind){
   const first=fmt(y,m,1); const start=dow(first);
   const days=new Date(Date.UTC(y,m,0)).getUTCDate();
-  const go=kind==="go"; const selD=go?selGo:sel; const names=go||zi>0;
+  const go=kind==="go"; const selD=go?selGo:sel; const names=true;
   const evs=evsIn?evsIn.filter(e=>e.d>=fmt(y,m,1)&&e.d<=fmt(y,m,days)):between(fmt(y,m,1),fmt(y,m,days));
   const by={}; evs.forEach(e=>{ (by[e.d]=by[e.d]||[]); if(!by[e.d].some(x=>x.g===e.g)) by[e.d].push(e); });
+  // 推しグループを先に、次に行く予定・注目、そのあとは時間の順
+  const rank=e=>(oshi.has(e.g)?0:4)+(going.has(key(e))?0:2)+(watch.has(key(e))?0:1);
+  Object.values(by).forEach(l=>l.sort((a,b)=>rank(a)-rank(b)));
   let cells="";
   for(let i=0;i<start;i++) cells+=`<div class="cell blank"></div>`;
   for(let d=1; d<=days; d++){
     const ds=fmt(y,m,d); const list=by[ds]||[]; const w=dow(ds);
     let inner;
-    if(names){ inner=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("")+(list.length>3?`<span class="more">+${list.length-3}</span>`:""); }
+    if(names){ inner=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${oshi.has(e.g)?"♥":""}${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("")+(list.length>3?`<span class="more">+${list.length-3}</span>`:""); }
     else { inner=list.length?`<span class="dots">${list.slice(0,6).map(e=>`<i style="background:${color(e.g)}"></i>`).join("")}</span><span class="cnum">${list.length}組</span>`:""; }
     cells+=`<button type="button" class="cell ${names?'':'dotmode'} ${ds===TODAY?'today':''} ${ds<TODAY?'past':''} ${ds===selD?'sel':''} ${w===0?'sun':w===6?'sat':''}" ${go?'data-gd':'data-d'}="${ds}"><span class="num">${d}</span>${inner}</button>`;
   }
   const gs=[...new Set(evs.map(e=>e.g))];
   return `<div class="month"><div class="mh">${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="-1" aria-label="前の月">‹</button>`:''}<div class="mt"><b>${y}年${m}月</b><span>${evs.length}件・${gs.length}グループ</span></div>${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="1" aria-label="次の月">›</button>`:''}</div>
-    ${nav&&!go?`<div class="zm">${zi>0?"グループ名を表示中":"色の点＝グループ（＋で名前を表示）"} <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
+    ${nav&&!go?`<div class="zm">表示の大きさ <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
     <div class="calwrap" style="--z:${ZOOMS[zi]}"><div class="wk">${WD.map(w=>`<div>${w}</div>`).join("")}</div><div class="grid">${cells}</div></div>
     ${names&&!go?`<div class="legend">${gs.map(g=>`<span style="background:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div>`:""}</div>`;
 }

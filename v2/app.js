@@ -235,24 +235,38 @@ function scaleMarks(){
 // iPhoneのSafariは、指を置いた瞬間（touchstart）と、ジェスチャー（gesturestart/gesturechange）を
 // 止めないとページごと拡大するので、地図の上で始まった2本指の操作はすべて止めて、地図だけを拡大する
 (function(){
-  let d0=0, z0=0, inMap=false;
+  // 地図の上の指の操作は、ブラウザに任せずすべてここで処理する（iPhoneがページごと拡大しないように）
+  // 1本指：地図を動かす（地図の端まで来たら、そのぶんページを動かす）／2本指：地図だけ拡大・縮小
+  let d0=0, z0=0, inMap=false, pan=null;
   const onMap=t=>!!(t&&t.closest&&t.closest("#mscroll"));
   const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
   document.addEventListener("touchstart",e=>{
-    if(e.touches.length>=2&&[...e.touches].some(t=>onMap(t.target))){ inMap=true; e.preventDefault(); d0=dist(e.touches); z0=mapZ; }
+    if(![...e.touches].some(t=>onMap(t.target))) return;
+    inMap=true;
+    if(e.touches.length>=2){ e.preventDefault(); d0=dist(e.touches); z0=mapZ; pan=null; }
+    else pan={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:false});
   document.addEventListener("touchmove",e=>{
     if(!inMap) return;
     e.preventDefault();
-    if(e.touches.length!==2||!d0) return;
     const sc=document.getElementById("mscroll"); if(!sc) return;
+    if(e.touches.length===1&&pan){
+      const x=e.touches[0].clientX, y=e.touches[0].clientY, dx=pan.x-x, dy=pan.y-y; pan={x,y};
+      const l0=sc.scrollLeft, t0=sc.scrollTop; sc.scrollLeft+=dx; sc.scrollTop+=dy;
+      const restY=dy-(sc.scrollTop-t0); if(Math.abs(restY)>0.5) window.scrollBy(0,restY);
+      mapScroll=[sc.scrollLeft,sc.scrollTop]; return;
+    }
+    if(e.touches.length!==2||!d0) return;
     const r=sc.getBoundingClientRect(), cx=(e.touches[0].clientX+e.touches[1].clientX)/2-r.left, cy=(e.touches[0].clientY+e.touches[1].clientY)/2-r.top;
     const want=MAP_Z[z0]*dist(e.touches)/d0; let best=0;
     MAP_Z.forEach((v,i)=>{ if(Math.abs(v-want)<Math.abs(MAP_Z[best]-want)) best=i; });
     if(best!==mapZ) zoomMap(best,cx,cy);
   },{passive:false});
-  document.addEventListener("touchend",e=>{ if(e.touches.length===0){ inMap=false; d0=0; } },{passive:true});
+  const end=e=>{ if(e.touches.length===0){ inMap=false; d0=0; pan=null; } else if(e.touches.length===1&&inMap){ d0=0; pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; } };
+  document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
   ["gesturestart","gesturechange","gestureend"].forEach(n=>document.addEventListener(n,e=>{ if(inMap||onMap(e.target)) e.preventDefault(); },{passive:false}));
+  // 地図の上でのダブルタップ拡大も止める
+  let lastTap=0; document.addEventListener("touchend",e=>{ if(!onMap(e.target)) return; const n=Date.now(); if(n-lastTap<320) e.preventDefault(); lastTap=n; },{passive:false});
 })();
 // 都市の予定を、日にちを選んで1日ずつ見る
 let mapDay="";

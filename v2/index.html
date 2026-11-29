@@ -94,8 +94,8 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-w
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;background:var(--ink);color:#fff;font-size:13px;padding:10px 14px;border-radius:10px;display:none;z-index:20;max-width:90%;text-align:center}
 .settings{padding:10px 14px}.mp{font-size:20px;margin:6px 2px 0}.settings h3{font-size:14px;margin:16px 2px 8px}
 .gs{display:flex;flex-wrap:wrap;gap:8px}
-.sw{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:14px}
-.tog{width:46px;height:28px;border-radius:999px;background:#d5cfe4;position:relative;border:0}
+.sw{gap:12px;display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:14px}
+.tog{flex:none;width:46px;height:28px;border-radius:999px;background:#d5cfe4;position:relative;border:0}
 .tog::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
 .tog.on{background:var(--a2)}.tog.on::after{left:21px}
 
@@ -108,8 +108,8 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-w
 .pop .ib{display:flex;gap:10px;align-items:flex-start;padding:12px 10px;border-radius:12px;margin-bottom:6px;background:#fff4fb!important;font-size:15px}
 .pop .ib .ic{font-size:22px}
 .jmap{background:#eaf6ff;border-radius:16px;margin:4px 0 10px;position:relative}
-.jmap .mscroll{overflow:auto;border-radius:16px;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;-webkit-overflow-scrolling:touch;max-height:70vh}
-.jmap svg{touch-action:pan-x pan-y;width:calc(100% * var(--mz,1));height:auto;display:block;padding:6px;box-sizing:border-box}
+.jmap .mscroll{overflow:auto;border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-overflow-scrolling:touch;max-height:70vh}
+.jmap svg{touch-action:none;width:calc(100% * var(--mz,1));height:auto;display:block;padding:6px;box-sizing:border-box}
 .jmap .mzoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
 .jmap .mzoom button{width:40px;height:40px;border-radius:12px;border:1px solid #d7e3f0;background:#fff;font-size:20px;font-weight:800;color:#333;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 .jmap .mzoom button.rs{font-size:11px}
