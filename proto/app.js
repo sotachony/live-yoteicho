@@ -700,11 +700,19 @@ openSheet=function(e){ _openSheetTk(e); const sh=document.getElementById("sheet"
   if(g) g.insertAdjacentHTML("afterend",`<div class="tkhead">${datePlate(e.d)}<div>${going.has(key(e))?'<div class="tkn">MY TICKET</div>':''}<div style="font-size:13px;color:var(--sub);font-weight:700">${esc(span(e)[0]||"時間未定")}${e.v?`・${esc(e.v)}`:""}</div></div></div>`); };
 
 
-// ホーム：行く予定をチケットとして並べる
+// ホーム：「次に行くライブ」と行く予定のチケットを1つにまとめる（いちばん近いチケットを大きく、カウントダウン付きで）
+function daysTo(d){ return Math.round((Date.UTC(parse(d).y,parse(d).m-1,parse(d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5); }
+function ticketCard(e,isNext){
+  let h=evCard(e); if(!isNext) return h;
+  const n=daysTo(e.d); const lab=n<=0?"今日":n===1?"明日":`${n}<small>日後</small>`;
+  h=h.replace('class="ev tk','class="ev tk next');
+  return h.replace(/<div class="tm[^"]*">[\s\S]*?<\/div>/, `<div class="tm cdn"><span class="nx">NEXT</span><b>${lab}</b><small>${esc(span(e)[0]||"時間未定")}</small></div>`);
+}
 const _renderMyTk=renderMy;
 renderMy=function(){ _renderMyTk(); const my=document.getElementById("my"); const up=DATA.events.filter(e=>going.has(key(e))&&e.d>=TODAY).sort((a,b)=>(a.d+(span(a)[0]||"99")).localeCompare(b.d+(span(b)[0]||"99")));
-  if(!up.length) return; const top=my.querySelector(".hero"); const html=`<div class="tix"><h3>行く予定のチケット <span class="cnt">${up.length}枚</span></h3>${up.slice(0,10).map(e=>`<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--sub);margin:0 0 4px 2px">${md(e.d)}(${WD[dow(e.d)]})</div>${evCard(e)}</div>`).join("")}</div>`;
-  top?top.insertAdjacentHTML("afterend",html):my.insertAdjacentHTML("afterbegin",html); };
+  const hero=my.querySelector(".hero"); if(!up.length) return;
+  const html=`<div class="tix"><h3>行く予定のチケット <span class="cnt">${up.length}枚</span></h3>${up.slice(0,10).map((e,i)=>`<div style="margin-bottom:6px"><div class="tdl">${md(e.d)}(${WD[dow(e.d)]})${i===0?'<span>次に行くライブ</span>':''}</div>${ticketCard(e,i===0)}</div>`).join("")}</div>`;
+  if(hero){ hero.insertAdjacentHTML("afterend",html); hero.remove(); } else my.insertAdjacentHTML("afterbegin",html); };
 
 // ホーム：締切が近い申込など、大事なことを上にまとめる（注目・行く予定・推しのグループ）
 function importantItems(){
