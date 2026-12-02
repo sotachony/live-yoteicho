@@ -543,6 +543,114 @@ function monthCal(y,m,nav,evsIn,kind){
 const _render=render;
 render=function(){ _render(); document.querySelector("header").classList.toggle("nolist",tab!=="list"); };
 
+/* ===== ライブの記録（チェキの枚数・メモ・写真） ===== */
+// 文字の記録はこの端末のブラウザ（memo）に、写真は容量の大きい別の保存場所（IndexedDB）に入れる
+let memos={}; try{ memos=JSON.parse(LS.getItem("memo")||"{}"); }catch(e){}
+const saveMemos=()=>{ try{ LS.setItem("memo",JSON.stringify(memos)); }catch(e){ toast("保存できませんでした（端末の空きが足りない可能性があります）"); } };
+const memoOf=k=>memos[k];
+const hasMemo=k=>{ const m=memos[k]; return !!(m&&(m.c>0||(m.m||"").trim()||m.p>0)); };
+function memoEnsure(k,e){ if(!memos[k]) memos[k]={d:e.d,g:e.g,t:e.t,v:e.v||"",c:0,m:"",p:0}; return memos[k]; }
+function memoClean(k){ const m=memos[k]; if(m&&!m.c&&!(m.m||"").trim()&&!m.p) delete memos[k]; }
+// 予定の名前が変わったとき（未確定→詳細）も記録を引き継ぐ
+(function(){ const alias={}; DATA.events.forEach(e=>(e.up||[]).forEach(u=>alias[`${e.g}|${e.d}|${u.from}`]=key(e)));
+  let ch=false; Object.keys(memos).forEach(k=>{ if(alias[k]&&!memos[alias[k]]){ memos[alias[k]]=memos[k]; delete memos[k]; ch=true; } }); if(ch) saveMemos(); })();
+
+const PDB=(()=>{ let p; return ()=>p||(p=new Promise((res,rej)=>{ try{ const r=indexedDB.open("yoteicho",1);
+  r.onupgradeneeded=()=>{ const s=r.result.createObjectStore("photos",{keyPath:"id"}); s.createIndex("k","k"); };
+  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } })); })();
+async function photoList(k){ try{ const db=await PDB(); return await new Promise(res=>{ const out=[]; const rq=db.transaction("photos").objectStore("photos").index("k").openCursor(IDBKeyRange.only(k));
+  rq.onsuccess=()=>{ const c=rq.result; if(c){ out.push(c.value); c.continue(); } else res(out.sort((a,b)=>a.at-b.at)); }; rq.onerror=()=>res(out); }); }catch(e){ return []; } }
+async function photoPut(rec){ const db=await PDB(); await new Promise((res,rej)=>{ const t=db.transaction("photos","readwrite"); t.objectStore("photos").put(rec); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function photoDel(id){ const db=await PDB(); await new Promise(res=>{ const t=db.transaction("photos","readwrite"); t.objectStore("photos").delete(id); t.oncomplete=res; t.onerror=res; }); }
+// 写真は長い辺1280pxまで小さくしてから保存する（端末の容量を使いすぎないように）
+function shrink(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image();
+  im.onload=()=>{ const s=Math.min(1,1280/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob(b=>b?res(b):rej(new Error("画像を読めませんでした")),"image/jpeg",0.82); };
+  im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("画像を読めませんでした")); }; im.src=u; }); }
+
+let memoKey="", memoEv=null, memoTimer=0, photoUrls=[];
+function memoHtml(k){
+  const m=memoOf(k)||{c:0,m:""};
+  return `<div class="memo" id="memo"><div class="memoh">📝 ライブの記録 <small>この端末にだけ保存</small></div>
+    <div class="chk"><span>撮ったチェキ</span><div class="ctr"><button type="button" data-mc="-1" aria-label="1枚減らす">−</button><b id="mcnt">${m.c||0}</b><span>枚</span><button type="button" data-mc="1" aria-label="1枚増やす">＋</button></div></div>
+    <label class="mlab" for="mtext">話したこと・メモ</label>
+    <textarea id="mtext" rows="4" autocomplete="off" autocorrect="on" placeholder="例：新曲の話をした、髪型をほめてもらった">${esc(m.m||"")}</textarea>
+    <div class="phs" id="phs"></div>
+    <label class="addph"><input type="file" id="phin" accept="image/*" multiple hidden>＋ 写真を追加（チェキの写真など）</label></div>`;
+}
+async function drawPhotos(){
+  const box=document.getElementById("phs"); if(!box) return;
+  photoUrls.forEach(u=>URL.revokeObjectURL(u)); photoUrls=[];
+  const list=await photoList(memoKey);
+  box.innerHTML=list.map(p=>{ const u=URL.createObjectURL(p.blob); photoUrls.push(u);
+    return `<div class="ph"><img src="${u}" alt="記録した写真" data-view="${u}"><button type="button" class="phx" data-pdel="${esc(p.id)}" aria-label="この写真を消す">×</button></div>`; }).join("");
+  const m=memoOf(memoKey); if(m&&m.p!==list.length){ m.p=list.length; memoClean(memoKey); saveMemos(); }
+}
+function attachMemo(e,k){
+  memoKey=k; memoEv=e;
+  const sh=document.getElementById("sheet"); if(!sh) return;
+  sh.insertAdjacentHTML("beforeend", memoHtml(k));
+  drawPhotos();
+}
+// 予定の詳しい画面の下に「ライブの記録」を付ける
+const _openSheetM=openSheet;
+openSheet=function(e){ _openSheetM(e); attachMemo(e,key(e)); };
+// 一覧から消えた昔の予定は、記録だけの画面で開く
+function openRecord(k){
+  const m=memoOf(k); if(!m) return; const ev=DATA.events.find(x=>key(x)===k); if(ev){ openSheet(ev); return; }
+  const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="g" style="color:${color(m.g)};font-size:13px">${esc(m.g)}</div><h2>${esc(cleanTitle(m.t))}</h2>
+    <div class="row"><span>日付</span><span>${md(m.d)}(${WD[dow(m.d)]})</span></div><div class="row"><span>会場</span><span>${m.v?esc(m.v):"—"}</span></div>`;
+  attachMemo({d:m.d,g:m.g,t:m.t,v:m.v},k);
+  sh.style.display="block"; document.getElementById("bg").style.display="block";
+}
+document.addEventListener("click", async ev=>{
+  const t=ev.target;
+  const mc=t.closest&&t.closest("button[data-mc]");
+  if(mc){ ev.stopImmediatePropagation(); const m=memoEnsure(memoKey,memoEv); m.c=Math.max(0,(m.c||0)+Number(mc.dataset.mc)); m.at=Date.now();
+    document.getElementById("mcnt").textContent=m.c; memoClean(memoKey); saveMemos(); return; }
+  const pd=t.closest&&t.closest("button[data-pdel]");
+  if(pd){ ev.stopImmediatePropagation(); if(!confirm("この写真を消しますか？（元に戻せません）")) return; await photoDel(pd.dataset.pdel); await drawPhotos(); toast("写真を消しました"); return; }
+  const im=t.closest&&t.closest("img[data-view]");
+  if(im){ ev.stopImmediatePropagation(); const v=document.getElementById("phview"); v.innerHTML=`<img src="${im.dataset.view}" alt="記録した写真"><button type="button" class="x" data-a="phclose" aria-label="閉じる">×</button>`; v.style.display="flex"; return; }
+  const rc=t.closest&&t.closest("button[data-rec]");
+  if(rc){ ev.stopImmediatePropagation(); openRecord(rc.dataset.rec); return; }
+  if(t.closest&&(t.closest("[data-a=phclose]")||t.id==="phview")){ ev.stopImmediatePropagation(); document.getElementById("phview").style.display="none"; return; }
+}, true);
+document.addEventListener("input", ev=>{
+  if(ev.target.id!=="mtext") return;
+  clearTimeout(memoTimer); const val=ev.target.value;
+  memoTimer=setTimeout(()=>{ const m=memoEnsure(memoKey,memoEv); m.m=guard(val).slice(0,3000); m.at=Date.now(); memoClean(memoKey); saveMemos(); },400);
+});
+document.addEventListener("change", async ev=>{
+  if(ev.target.id!=="phin") return;
+  const files=[...ev.target.files].slice(0,10); ev.target.value="";
+  if(!files.length) return;
+  toast("写真を保存しています…");
+  let ok=0;
+  for(const f of files){ try{ const b=await shrink(f); await photoPut({id:`${memoKey}|${Date.now()}|${Math.random().toString(36).slice(2,7)}`,k:memoKey,blob:b,at:Date.now()}); ok++; }catch(e){} }
+  const m=memoEnsure(memoKey,memoEv); m.at=Date.now(); await drawPhotos(); saveMemos();
+  toast(ok?`写真を${ok}枚保存しました`:"写真を保存できませんでした");
+});
+// 一覧のカードに📝を出す
+const _marksM=marks;
+marks=function(e){ return _marksM(e)+(hasMemo(key(e))?'<span class="mk mm">📝 記録</span>':''); };
+// マイライブに「ライブの記録」を足す
+function recordsHtml(){
+  const list=Object.entries(memos).filter(([k,m])=>hasMemo(k)).sort((a,b)=>b[1].d.localeCompare(a[1].d));
+  const tc=list.reduce((s,[,m])=>s+(m.c||0),0);
+  return `<h3>📝 ライブの記録 <span class="cnt">${list.length}</span>${tc?`<span class="cnt">チェキ ${tc}枚</span>`:""}</h3>`+
+    (list.length?list.map(([k,m])=>`<button type="button" class="rec" data-rec="${esc(k)}"><span class="rd">${md(m.d)}<small>${WD[dow(m.d)]}</small></span><span class="ri"><span class="gp" style="--c:${color(m.g)}">${esc(m.g)}</span><b>${esc(cleanTitle(m.t))}</b><small>${m.c?`チェキ${m.c}枚`:""}${m.c&&m.p?"・":""}${m.p?`写真${m.p}枚`:""}${(m.m||"").trim()?`${m.c||m.p?"・":""}${esc((m.m||"").trim().slice(0,30))}${(m.m||"").trim().length>30?"…":""}`:""}</small></span></button>`).join("")
+     :'<div class="empty small">予定を開いて、いちばん下の「ライブの記録」にチェキの枚数やメモ・写真を残せます</div>');
+}
+const _renderMyM=renderMy;
+renderMy=function(){ _renderMyM(); document.getElementById("my").insertAdjacentHTML("beforeend",recordsHtml()); };
+// 引き継ぎコードに文字の記録も入れる（写真は入りません）
+const _backupM=backupCode;
+backupCode=function(){ const c=_backupM(); try{ const st=JSON.parse(decodeURIComponent(escape(atob(c.slice(5))))); st.mm=memos; return "LYT1."+btoa(unescape(encodeURIComponent(JSON.stringify(st)))); }catch(e){ return c; } };
+const _restoreM=restoreCode;
+restoreCode=function(code){ const ok=_restoreM(code); if(ok){ try{ const st=JSON.parse(decodeURIComponent(escape(atob(String(code).trim().slice(5))))); if(st.mm){ memos=Object.assign({},st.mm,memos); saveMemos(); } }catch(e){} } return ok; };
+
 migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
