@@ -244,6 +244,24 @@ header.nolist .seg{display:none}
 .ev.live{box-shadow:0 0 0 2px #e5484d}
 
 .olink{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:12px 14px;border-radius:12px;background:#111;color:#fff;font-size:14px;font-weight:800;text-decoration:none}.olink:active{opacity:.8}
+.memo{margin-top:16px;background:#faf8fd;border:1px solid var(--line);border-radius:16px;padding:12px 12px 14px}
+.memoh{font-weight:800;font-size:14px;display:flex;align-items:baseline;gap:8px}.memoh small{font-size:10.5px;color:var(--sub);font-weight:700}
+.chk{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:13.5px;font-weight:700}
+.ctr{display:flex;align-items:center;gap:8px}.ctr b{font-size:18px;min-width:24px;text-align:center;font-variant-numeric:tabular-nums}.ctr span{font-size:12px;color:var(--sub);margin-left:-4px}
+.ctr button{width:34px;height:34px;border-radius:10px;border:0;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:18px;font-weight:800;color:var(--a2)}
+.mlab{display:block;font-size:12.5px;font-weight:700;color:var(--sub);margin:12px 0 5px}
+#mtext{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:16px;font-family:inherit;resize:vertical;background:#fff;color:var(--ink)}
+.phs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.phs:empty{display:none}
+.ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#eee}.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.phx{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px;line-height:1}
+.addph{display:block;margin-top:10px;text-align:center;padding:11px;border-radius:12px;border:1.5px dashed #cbbfe3;color:var(--a2);font-weight:800;font-size:13.5px;cursor:pointer;background:#fff}
+#phview{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center}
+#phview img{max-width:100%;max-height:100%}#phview .x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:20px}
+.mk.mm{background:#fff3d6;color:#8a5a00}
+.rec{display:flex;gap:12px;width:100%;text-align:left;border:0;background:#fff;border-radius:14px;padding:11px 12px;margin-bottom:8px;box-shadow:0 0 0 1px rgba(20,10,40,.05);color:var(--ink)}
+.rd{width:42px;flex:none;font-weight:800;font-size:15px;text-align:center}.rd small{display:block;font-size:10px;color:var(--sub)}
+.ri{display:flex;flex-direction:column;gap:3px;min-width:0}.ri b{font-size:14px}.ri small{font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri .gp{align-self:flex-start}
 </style>
 </head>
 <body>
@@ -260,7 +278,7 @@ header.nolist .seg{display:none}
 </div>
 
 <div class="sheetbg" id="bg"></div>
-<div class="sheet" id="sheet"></div>
+<div id="phview" role="dialog" aria-label="写真"></div><div class="sheet" id="sheet"></div>
 <nav id="nav"><button type="button" data-tab="list" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>予定</button><button type="button" data-tab="my"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>マイライブ</button><button type="button" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>マイページ</button>
 </nav>
 <div class="toast" id="toast"></div>
