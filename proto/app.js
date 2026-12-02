@@ -653,7 +653,7 @@ restoreCode=function(code){ const ok=_restoreM(code); if(ok){ try{ const st=JSON
 /* ===== テーマの色（推しの色） ===== */
 // 明るい色（黄・水色・白など）は、文字やボタンの字が読めるように「濃い色」と「ボタンの字の色」を別に決めている
 const THEMES=[
- {n:"ピンク",  g:["#ff6bb5","#ff2d8f"],a:"#e0157a",on:"#fff",   bg:"#f8f4f6",ch:"#fdeef5",ln:"#efe6ea"},
+ {n:"ピンク",  g:["#FF3299","#FF3299"],a:"#DB006E",on:"#fff",   bg:"#f8f4f6",ch:"#ffeaf4",ln:"#f1e4ea"},  // HEROINES公式サイトのピンク（#FF3299）。小さい文字だけ、読みやすいように同じ色合いで少し濃く
  {n:"薄ピンク",g:["#ffc6de","#ff94c0"],a:"#d23f80",on:"#4a1530",bg:"#faf5f7",ch:"#ffeef5",ln:"#f2e6ec"},
  {n:"赤",      g:["#ff6a6f","#e5193b"],a:"#cc1234",on:"#fff",   bg:"#f9f4f4",ch:"#fde9ea",ln:"#f0e4e4"},
  {n:"オレンジ",g:["#ffab5e","#ff7a00"],a:"#c85a00",on:"#fff",   bg:"#faf6f1",ch:"#fff0e0",ln:"#f1e8de"},
