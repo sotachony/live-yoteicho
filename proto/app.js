@@ -20,7 +20,7 @@ const md = s => { const p=parse(s); return `${p.m}/${p.d}`; };
 const guard = s => String(s).replace(/カード番号/g,"カードの番号").replace(/暗証番号/g,"暗証の番号").replace(/パスワード/g,"パス・ワード");
 const esc = s => guard(String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-let view="today", tab="list", sel=TODAY;
+let view="today", tab="my", sel=TODAY;
 let selGo=TODAY, curGo=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})();  // 行く予定のカレンダー
 let mapSpan="month", mapCity="";
 const MAP_Z=[1,1.6,2.4,3.4,4.6]; let mapZ=0, mapScroll=null;  // 地図だけの拡大（ボタンと2本指で）  // 地図: 期間と選んだ都市
@@ -456,7 +456,7 @@ function marks(e){ return `${e.u?'<span class="tent">未確定</span>':''}${goin
 const gpill=g=>`<span class="gp" style="--c:${color(g)}">${esc(g)}</span>`;
 function evCard(e){
   const [s,en]=span(e), st=state(e);
-  return `<button type="button" class="ev ${st}" data-i="${DATA.events.indexOf(e)}">
+  return `<button type="button" class="ev tk ${st} ${going.has(key(e))?'go':''}" data-i="${DATA.events.indexOf(e)}">
     <div class="tm ${s?'':'no'}">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
     <div class="info"><div>${gpill(e.g)}${st==="live"?'<span class="now">開催中</span>':''}${marks(e)}</div><div class="t">${esc(cleanTitle(e.t))}</div>${e.v||e.c?`<div class="v">${PIN}<span>${esc(e.v||"会場未定")}</span>${e.c&&e.c!=="不明"&&!(e.v||"").includes(e.c)?`<span class="city">${esc(e.c)}</span>`:""}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」の詳しい内容が出ました</div>`:""}</div></button>`;
 }
@@ -478,7 +478,7 @@ function dayBlocks(evs, sticky=true){
   if(!evs.length) return emptyMsg();
   const by={}; evs.forEach(e=>(by[e.d]=by[e.d]||[]).push(e));
   return Object.keys(by).sort().map(d=>{ const cs=clusters(by[d]);
-    return `<section class="day"><div class="dayh"><b>${md(d)}(${WD[dow(d)]})</b>${d===TODAY?'<span class="badge">今日</span>':''}<span class="dsum">${cs.length}公演・${new Set(by[d].map(e=>e.g)).size}組</span></div>${cs.map(clusterCard).join("")}</section>`; }).join("");
+    return `<section class="day"><div class="dayh">${datePlate(d)}${d===TODAY?'<span class="badge">今日</span>':''}<span class="dsum">${cs.length}公演・${new Set(by[d].map(e=>e.g)).size}組</span></div>${cs.map(clusterCard).join("")}</section>`; }).join("");
 }
 function dateStrip(){
   let h=""; for(let i=0;i<21;i++){ const d=addDays(TODAY,i); const n=new Set(between(d,d).map(e=>e.g)).size; const w=dow(d);
@@ -503,7 +503,7 @@ renderMy=function(){
   const gSel=gAll.filter(e=>e.d===selGo);
   const days=next?Math.round((Date.UTC(parse(next.d).y,parse(next.d).m-1,parse(next.d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5):0;
   const hero=next?`<div class="hero"><div class="cd"><b>${days===0?"今日":days}</b><small>${days===0?"":"日後"}</small></div><small>次に行くライブ</small><b>${esc(cleanTitle(next.t))}</b><div class="hm">${md(next.d)}(${WD[dow(next.d)]}) ${esc(span(next)[0]||"時間未定")}・${esc(next.g)}${next.v?`・${esc(next.v)}`:""}</div></div>`
-   :`<div class="emptyc"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div><b>まだ行く予定がありません</b><p>予定をタップして「このライブに行く」を押すと、<br>ここにカウントダウンとカレンダーが出ます</p><button type="button" class="btn" data-tab="list">予定を見に行く</button></div>`;
+   :`<div class="emptyc"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div><b>まだ行く予定がありません</b><p>「さがす」でライブを開いて「このライブに行く」を押すと、<br>ここにカウントダウンとチケットが並びます</p><button type="button" class="btn" data-tab="list">ライブをさがす</button></div>`;
   document.getElementById("my").innerHTML = hero +
     `<h3>行く予定のカレンダー</h3><div class="${gAll.length?'':'compact'}">${monthCal(curGo.y,curGo.m,true,gAll,"go")}</div>
      ${gAll.length?`<div class="daylist"><h3>${md(selGo)}(${WD[dow(selGo)]})に行く予定</h3>${gSel.length?gSel.map(evCard).join(""):'<div class="empty small">この日に行く予定はありません</div>'}</div>`:""}
@@ -691,6 +691,20 @@ const _renderSettingsT=renderSettings;
 renderSettings=function(){ _renderSettingsT(); const el=document.getElementById("settings"); const h=el.querySelector("h3"); h?h.insertAdjacentHTML("beforebegin",themeHtml()):el.insertAdjacentHTML("beforeend",themeHtml()); };
 document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-theme]"); if(!b) return;
   ev.stopImmediatePropagation(); themeName=b.dataset.theme; try{ LS.setItem("theme",themeName); }catch(e){} applyTheme(); renderSettings(); toast(`テーマを「${themeName}」にしました`); },true);
+
+
+/* ===== A案：チケット風の見た目 ===== */
+function datePlate(d){ const p=parse(d); return `<span class="dp"><b>${p.d}</b><span>${p.m}月<br>${WD[dow(d)]}曜</span></span>`; }
+const _openSheetTk=openSheet;
+openSheet=function(e){ _openSheetTk(e); const sh=document.getElementById("sheet"); const g=sh&&sh.querySelector(".grab");
+  if(g) g.insertAdjacentHTML("afterend",`<div class="tkhead">${datePlate(e.d)}<div>${going.has(key(e))?'<div class="tkn">MY TICKET</div>':''}<div style="font-size:13px;color:var(--sub);font-weight:700">${esc(span(e)[0]||"時間未定")}${e.v?`・${esc(e.v)}`:""}</div></div></div>`); };
+
+
+// ホーム：行く予定をチケットとして並べる
+const _renderMyTk=renderMy;
+renderMy=function(){ _renderMyTk(); const my=document.getElementById("my"); const up=DATA.events.filter(e=>going.has(key(e))&&e.d>=TODAY).sort((a,b)=>(a.d+(span(a)[0]||"99")).localeCompare(b.d+(span(b)[0]||"99")));
+  if(!up.length) return; const top=my.querySelector(".hero"); const html=`<div class="tix"><h3>行く予定のチケット <span class="cnt">${up.length}枚</span></h3>${up.slice(0,10).map(e=>`<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--sub);margin:0 0 4px 2px">${md(e.d)}(${WD[dow(e.d)]})</div>${evCard(e)}</div>`).join("")}</div>`;
+  top?top.insertAdjacentHTML("afterend",html):my.insertAdjacentHTML("afterbegin",html); };
 
 migrateKeys();
 render();
