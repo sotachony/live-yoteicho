@@ -672,7 +672,9 @@ const THEMES=[
  {n:"銀",      g:["#eceef2","#b3b9c3"],a:"#535a66",on:"#1c1b19",bg:"#f5f6f7",ch:"#e8eaee",ln:"#e1e3e8",edge:1},
 ];
 const rgbOf=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(",");
-let themeName="ピンク"; try{ themeName=LS.getItem("theme")||"ピンク"; }catch(e){}
+// テーマの選択はいったん止めている（見にくいため・2026-12-02）。色はピンクで固定
+const THEME_PICK=false;
+let themeName="ピンク"; if(THEME_PICK){ try{ themeName=LS.getItem("theme")||"ピンク"; }catch(e){} }
 function applyTheme(){
   const t=THEMES.find(x=>x.n===themeName)||THEMES[0];
   const r=document.documentElement.style;
@@ -688,7 +690,7 @@ function themeHtml(){
   <div class="thm">${THEMES.map(t=>`<button type="button" class="th ${t.n===themeName?'on':''}" data-theme="${t.n}" aria-label="${t.n}"><i style="background:linear-gradient(135deg,${t.g[0]},${t.g[1]});${t.edge?'box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)':''}"></i><span>${t.n}</span></button>`).join("")}</div>`;
 }
 const _renderSettingsT=renderSettings;
-renderSettings=function(){ _renderSettingsT(); const el=document.getElementById("settings"); const h=el.querySelector("h3"); h?h.insertAdjacentHTML("beforebegin",themeHtml()):el.insertAdjacentHTML("beforeend",themeHtml()); };
+renderSettings=function(){ _renderSettingsT(); if(!THEME_PICK) return; const el=document.getElementById("settings"); const h=el.querySelector("h3"); h?h.insertAdjacentHTML("beforebegin",themeHtml()):el.insertAdjacentHTML("beforeend",themeHtml()); };
 document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-theme]"); if(!b) return;
   ev.stopImmediatePropagation(); themeName=b.dataset.theme; try{ LS.setItem("theme",themeName); }catch(e){} applyTheme(); renderSettings(); toast(`テーマを「${themeName}」にしました`); },true);
 
