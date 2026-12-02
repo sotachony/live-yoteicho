@@ -706,6 +706,32 @@ renderMy=function(){ _renderMyTk(); const my=document.getElementById("my"); cons
   if(!up.length) return; const top=my.querySelector(".hero"); const html=`<div class="tix"><h3>行く予定のチケット <span class="cnt">${up.length}枚</span></h3>${up.slice(0,10).map(e=>`<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--sub);margin:0 0 4px 2px">${md(e.d)}(${WD[dow(e.d)]})</div>${evCard(e)}</div>`).join("")}</div>`;
   top?top.insertAdjacentHTML("afterend",html):my.insertAdjacentHTML("afterbegin",html); };
 
+// ホーム：締切が近い申込など、大事なことを上にまとめる（注目・行く予定・推しのグループ）
+function importantItems(){
+  const n=nowMin(); const hh=String(Math.floor(Math.max(n,0)/60)).padStart(2,"0"), mm=String(Math.max(n,0)%60).padStart(2,"0");
+  const now=`${TODAY} ${hh}:${mm}`; const out=[];
+  DATA.events.forEach(e=>{ const k=key(e); const mine=going.has(k)?"行く予定":watch.has(k)?"注目":oshi.has(e.g)?"推し":"";
+    if(!mine) return;
+    e.k.forEach(t=>{ if(t.u>=now) out.push({kind:"dl",e,t,mine,sort:"0"+t.u}); });
+    if((going.has(k)||watch.has(k))&&e.d>=TODAY) (e.up||[]).forEach(u=>{ if(u.at>=addDays(TODAY,-7)) out.push({kind:"up",e,u,mine,sort:"1"+e.d}); });
+  });
+  return out.sort((a,b)=>a.sort<b.sort?-1:1);
+}
+function dueLabel(u){ const d=u.slice(0,10); const diff=Math.round((Date.UTC(parse(d).y,parse(d).m-1,parse(d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5);
+  return diff<=0?["今日まで","hot"]:diff===1?["明日まで","hot"]:diff<=3?[`あと${diff}日`,"warm"]:[`あと${diff}日`,""]; }
+function importantHtml(){
+  const items=importantItems(); if(!items.length) return "";
+  const row=x=>{ const i=DATA.events.indexOf(x.e);
+    if(x.kind==="dl"){ const [lab,cls]=dueLabel(x.t.u);
+      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(x.e.g)}　${esc(x.t.w)}</b><small>${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで・${esc(cleanTitle(x.e.t))}</small></span><span class="who">${x.mine}</span></button>`; }
+    return `<button type="button" class="imp" data-i="${i}"><span class="due info">詳細</span><span class="it"><b>${esc(x.e.g)}の${md(x.e.d)}の内容が出ました</b><small>「${esc(x.u.from)}」→「${esc(cleanTitle(x.e.t))}」</small></span><span class="who">${x.mine}</span></button>`; };
+  const SHOW=4;
+  return `<div class="imps"><h3>締切・大事なお知らせ <span class="cnt">${items.length}件</span></h3>${items.slice(0,SHOW).map(row).join("")}${items.length>SHOW?`<details><summary>ほか${items.length-SHOW}件を見る</summary>${items.slice(SHOW).map(row).join("")}</details>`:""}</div>`;
+}
+const _renderMyImp=renderMy;
+renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); const h=importantHtml(); if(!h) return;
+  const first=my.firstElementChild; first?first.insertAdjacentHTML("beforebegin",h):my.insertAdjacentHTML("afterbegin",h); };
+
 migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
