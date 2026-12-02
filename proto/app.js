@@ -650,6 +650,48 @@ backupCode=function(){ const c=_backupM(); try{ const st=JSON.parse(decodeURICom
 const _restoreM=restoreCode;
 restoreCode=function(code){ const ok=_restoreM(code); if(ok){ try{ const st=JSON.parse(decodeURIComponent(escape(atob(String(code).trim().slice(5))))); if(st.mm){ memos=Object.assign({},st.mm,memos); saveMemos(); } }catch(e){} } return ok; };
 
+/* ===== テーマの色（推しの色） ===== */
+// 明るい色（黄・水色・白など）は、文字やボタンの字が読めるように「濃い色」と「ボタンの字の色」を別に決めている
+const THEMES=[
+ {n:"ピンク",  g:["#ff6bb5","#ff2d8f"],a:"#e0157a",on:"#fff",   bg:"#f8f4f6",ch:"#fdeef5",ln:"#efe6ea"},
+ {n:"薄ピンク",g:["#ffc6de","#ff94c0"],a:"#d23f80",on:"#4a1530",bg:"#faf5f7",ch:"#ffeef5",ln:"#f2e6ec"},
+ {n:"赤",      g:["#ff6a6f","#e5193b"],a:"#cc1234",on:"#fff",   bg:"#f9f4f4",ch:"#fde9ea",ln:"#f0e4e4"},
+ {n:"オレンジ",g:["#ffab5e","#ff7a00"],a:"#c85a00",on:"#fff",   bg:"#faf6f1",ch:"#fff0e0",ln:"#f1e8de"},
+ {n:"黄色",    g:["#ffe680","#ffc800"],a:"#8f6800",on:"#2a2200",bg:"#faf8ef",ch:"#fff6cc",ln:"#efe9d2"},
+ {n:"黄緑",    g:["#cdf06a","#94d42a"],a:"#4f7f00",on:"#1f2b00",bg:"#f6f9ef",ch:"#eef8d8",ln:"#e4ecd2"},
+ {n:"緑",      g:["#45d283","#12a454"],a:"#0a7f40",on:"#fff",   bg:"#f3f8f4",ch:"#e2f5e9",ln:"#dfece3"},
+ {n:"ミント",  g:["#9df2d6","#45d3aa"],a:"#0f8a69",on:"#0b2e25",bg:"#f2f9f6",ch:"#dcf6ec",ln:"#d9ece4"},
+ {n:"水色",    g:["#9adcff","#40b8f5"],a:"#0874ad",on:"#062a3d",bg:"#f2f8fb",ch:"#def2fc",ln:"#d9e9f1"},
+ {n:"青",      g:["#6a96ff","#2756e8"],a:"#1f45c2",on:"#fff",   bg:"#f3f5fb",ch:"#e3eafc",ln:"#dfe4f1"},
+ {n:"紺",      g:["#4a5ca8","#1d2a6b"],a:"#233483",on:"#fff",   bg:"#f3f4f8",ch:"#e4e7f2",ln:"#e0e2ec"},
+ {n:"紫",      g:["#bb82ff","#8b3cf0"],a:"#7429d0",on:"#fff",   bg:"#f6f3fb",ch:"#efe6fc",ln:"#e7e1f2"},
+ {n:"ラベンダー",g:["#ddcbff","#b79ff5"],a:"#6f55c0",on:"#2a1f45",bg:"#f7f5fc",ch:"#efe9fd",ln:"#e7e3f3"},
+ {n:"白",      g:["#ffffff","#e8e8ee"],a:"#4d4d57",on:"#1c1b19",bg:"#f6f6f7",ch:"#ececef",ln:"#e4e4e8",edge:1},
+ {n:"黒",      g:["#45454b","#111113"],a:"#1c1b19",on:"#fff",   bg:"#f5f5f4",ch:"#e9e8e6",ln:"#e2e1de"},
+ {n:"金",      g:["#f2da92","#c9a227"],a:"#86690c",on:"#2b2200",bg:"#faf7ef",ch:"#f6eccb",ln:"#ece5cf"},
+ {n:"銀",      g:["#eceef2","#b3b9c3"],a:"#535a66",on:"#1c1b19",bg:"#f5f6f7",ch:"#e8eaee",ln:"#e1e3e8",edge:1},
+];
+const rgbOf=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(",");
+let themeName="ピンク"; try{ themeName=LS.getItem("theme")||"ピンク"; }catch(e){}
+function applyTheme(){
+  const t=THEMES.find(x=>x.n===themeName)||THEMES[0];
+  const r=document.documentElement.style;
+  r.setProperty("--a1",t.g[1]); r.setProperty("--a2",t.a); r.setProperty("--on",t.on);
+  r.setProperty("--grad",`linear-gradient(135deg,${t.g[0]},${t.g[1]})`);
+  r.setProperty("--bg",t.bg); r.setProperty("--chip",t.ch); r.setProperty("--line",t.ln);
+  r.setProperty("--glow",`rgba(${rgbOf(t.g[1])},.28)`); r.setProperty("--edge",t.edge?"inset 0 0 0 1px rgba(0,0,0,.12)":"none");
+  const m=document.querySelector('meta[name="theme-color"]'); m&&m.setAttribute("content",t.bg);
+}
+applyTheme();
+function themeHtml(){
+  return `<h3>テーマの色（推しの色）</h3><p class="note" style="margin:0 0 8px;text-align:left">推しのメンバーカラーを選ぶと、アプリ全体の色が変わります</p>
+  <div class="thm">${THEMES.map(t=>`<button type="button" class="th ${t.n===themeName?'on':''}" data-theme="${t.n}" aria-label="${t.n}"><i style="background:linear-gradient(135deg,${t.g[0]},${t.g[1]});${t.edge?'box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)':''}"></i><span>${t.n}</span></button>`).join("")}</div>`;
+}
+const _renderSettingsT=renderSettings;
+renderSettings=function(){ _renderSettingsT(); const el=document.getElementById("settings"); const h=el.querySelector("h3"); h?h.insertAdjacentHTML("beforebegin",themeHtml()):el.insertAdjacentHTML("beforeend",themeHtml()); };
+document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-theme]"); if(!b) return;
+  ev.stopImmediatePropagation(); themeName=b.dataset.theme; try{ LS.setItem("theme",themeName); }catch(e){} applyTheme(); renderSettings(); toast(`テーマを「${themeName}」にしました`); },true);
+
 migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
