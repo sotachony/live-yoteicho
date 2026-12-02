@@ -159,7 +159,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-w
     return;
   }
   document.getElementById("loading").remove();
-  const s=document.createElement("script"); s.src="app.js?v="+encodeURIComponent(window.__DATA__.asof||""); document.body.appendChild(s);
+  const s=document.createElement("script"); s.src="app.js?v="+Date.now(); /* 直したらすぐ届くように毎回新しく読む */ document.body.appendChild(s);
 })();
 </script>
 </body>
