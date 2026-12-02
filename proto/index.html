@@ -262,10 +262,111 @@ header.nolist .seg{display:none}
 .rd{width:42px;flex:none;font-weight:800;font-size:15px;text-align:center}.rd small{display:block;font-size:10px;color:var(--sub)}
 .ri{display:flex;flex-direction:column;gap:3px;min-width:0}.ri b{font-size:14px}.ri small{font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ri .gp{align-self:flex-start}
+/* ===== AIっぽさを消すデザイン（2026-12 試作） =====
+   1色: 強い色はピンク1つだけ／2光: 光・半透明・グラデーションをやめて線で区切る／3絵文字: 線のアイコンか文字に
+   4飾り: 意味のないバッジ・ロゴの飾りを外す／5言葉: 何の数字かを書く／6文字: 極太をやめて大きさで差をつけ、行間を広く
+   7余白: 4・8・12・16・24pxだけ使う／8カード: 枠をなくして大事な数字（時間）を大きく／9グラフ: 色は意味のある所だけ */
+:root{--bg:#f7f6f3;--card:#fff;--ink:#1c1b19;--sub:#6b6862;--line:#e6e3dc;--acc:#d6336c;--a1:#d6336c;--a2:#d6336c;--chip:#efece6;--grad:var(--acc)}
+body{background:var(--bg);color:var(--ink);letter-spacing:0}
+b,strong,h1,h2,h3,.t,.evt,.tm,.sd b,.gp,.mk,.btn,.chip,.seg button{font-weight:600}
+header{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+.logo{display:none}.brand small{display:none}
+header h1{font-size:18px;font-weight:700;letter-spacing:0}
+.bell,.top .bell{background:none;color:var(--ink);border:1px solid var(--line);border-radius:8px;width:40px;height:40px}
+.dot{background:var(--acc);border:2px solid var(--bg)}
+.seg{background:none;border:1px solid var(--line);border-radius:8px;padding:0;gap:0;margin-top:12px;overflow:hidden}
+.seg button{border-radius:0;padding:8px 0;color:var(--sub);font-weight:500}.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:#fff;box-shadow:none}
+.filter{padding:12px 16px 4px}
+.chip{border:1px solid var(--line);background:none;color:var(--sub);font-weight:500;border-radius:8px;padding:8px 12px}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+main{padding:0 16px 24px}
+/* 日付の帯：数字の意味（何組か）を書く・色はつけない */
+.strip{gap:8px;padding:12px 0 8px}
+.sd{flex:0 0 52px;background:none;border:1px solid var(--line);border-radius:8px;box-shadow:none;padding:8px 0;gap:2px}
+.sd small{font-weight:500}.sd b{font-size:18px}.sd i{color:var(--sub);font-weight:500;font-size:10px}
+.sd.sun small,.sd.sat small{color:var(--sub)}
+.sd.on{background:var(--ink);border-color:var(--ink)}.sd.on small,.sd.on i{color:rgba(255,255,255,.75)}
+.sd.tdy:not(.on){border-color:var(--ink)}.sd.tdy:not(.on) b{color:var(--ink)}
+/* 日の見出し */
+.day{margin-top:24px}
+.dayh{background:var(--bg);padding:8px 0;margin:0;border-bottom:1px solid var(--ink)}
+.dayh b{font-size:17px;font-weight:700}
+.badge{background:none!important;color:var(--acc)!important;border:1px solid var(--acc);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600}
+.dsum{font-weight:500}
+/* 1組の予定：枠をなくして線で区切り、時間を大きく */
+.ev{background:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);margin:0;padding:16px 0;gap:16px}
+.tm{width:56px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.tm small{font-size:12px;font-weight:400}
+.tm.no{font-size:12px;font-weight:500}
+.gp{background:none!important;color:var(--ink)!important;padding:0;font-size:12.5px;font-weight:600;gap:6px;border-radius:0}
+.gp::before{width:8px;height:8px;border-radius:2px}
+.t{font-size:15px;line-height:1.6;margin-top:4px;font-weight:600}
+.v{font-size:12.5px;margin-top:4px;color:var(--sub)}
+.city{background:none;border:1px solid var(--line);border-radius:4px;font-weight:500;color:var(--sub)}
+.mk,.tent{background:none!important;border:1px solid var(--line);border-radius:4px;color:var(--sub)!important;font-weight:500;padding:1px 6px;font-size:11px;margin-left:6px}
+.mk.go{border-color:var(--ink);color:var(--ink)!important}
+.now{background:none!important;color:var(--acc)!important;border:1px solid var(--acc);border-radius:4px;animation:none;font-weight:600;padding:1px 6px}
+.ev.live{box-shadow:none;border-left:3px solid var(--acc);padding-left:12px}
+.upd{background:none;border-left:2px solid var(--line);border-radius:0;padding:2px 8px;color:var(--sub);font-size:12px}
+/* 何組も出るイベント */
+.evc{background:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);margin:0;padding:16px 0}
+.evh{background:none;padding:0 0 8px}
+.evk{color:var(--sub);font-weight:500;letter-spacing:0;font-size:12px}
+.evt{font-size:17px;font-weight:600;line-height:1.5;margin-top:4px}
+.evm{font-weight:400;margin-top:4px;gap:4px 12px}
+.tt{padding:0}
+.ttr{padding:8px 0;border-radius:0;gap:12px}
+.ttr+.ttr,.tt details .ttr{border-top:1px solid var(--line)}
+.ttr .tm2{width:96px;font-size:14px;font-weight:600}
+.ttr.mine{background:none}.ttr.mine .tm2{color:var(--acc)}
+.ttr.live{background:none}.ttr.live .tm2{color:var(--acc)}
+.tt summary{color:var(--ink);font-weight:500;text-align:left;padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+/* 月カレンダー：グループ名は色の帯でなく、文字＋小さな色の印で */
+.month{background:none;box-shadow:none;border-radius:0;padding:8px 0}
+.mv{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+.cell{border-radius:4px}.cell.sel{background:var(--chip);outline:1px solid var(--ink)}
+.cell.today .num{background:var(--ink)!important;color:#fff!important}
+.lab{background:none!important;color:var(--ink)!important;border-left:3px solid var(--c,var(--line));border-radius:0;padding-left:3px;font-weight:500}
+.legend span{background:none!important;color:var(--ink)!important;border-left:3px solid var(--c,var(--line));border-radius:0}
+/* マイライブ */
+.my h3{font-size:16px;font-weight:700;margin:24px 0 8px;border-bottom:1px solid var(--ink);padding-bottom:8px}
+.my h3 .cnt{background:none;color:var(--sub);font-weight:500;font-size:12px;padding:0}
+.hero{background:none;color:var(--ink);border:1px solid var(--ink);border-radius:8px;box-shadow:none;padding:16px;margin-top:16px}
+.hero small{opacity:1;color:var(--sub);font-weight:500}.hero .hm{opacity:1;color:var(--sub)}
+.hero .cd{background:none;border-left:1px solid var(--line);border-radius:0;padding:0 0 0 16px}
+.hero .cd b{font-size:32px;color:var(--acc);font-weight:600}
+.emptyc{background:none;box-shadow:none;border:1px dashed var(--line);border-radius:8px}
+.emptyc .ei{display:none}
+.empty,.empty.small{background:none;border:1px dashed var(--line);border-radius:8px;color:var(--sub)}
+.rec{background:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);margin:0;padding:12px 0}
+.mk.mm{background:none}
+/* ボタン：グラデーションと影をやめる */
+.btn{background:var(--acc)!important;color:#fff!important;box-shadow:none!important;border-radius:8px;font-weight:600}
+.btn.sub{background:none!important;color:var(--ink)!important;border:1px solid var(--line)}
+.olink{background:var(--ink);border-radius:8px;font-weight:600}
+/* 詳しい画面・お知らせ */
+.sheet{border-radius:12px 12px 0 0!important;box-shadow:none}
+.tks{background:none;border:1px solid var(--line);border-radius:8px}.tkh{color:var(--ink);font-weight:600}
+.tkr a{color:var(--acc)}
+.memo{background:none;border:1px solid var(--line);border-radius:8px}
+.ctr button{border-radius:8px;box-shadow:none;border:1px solid var(--line);background:none;color:var(--ink)}
+.addph{border:1px dashed var(--line);border-radius:8px;color:var(--ink);font-weight:500}
+#mtext{border-radius:8px}
+nav{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;border-top:1px solid var(--line)}
+nav button{color:var(--sub);font-weight:500}nav button.on{color:var(--ink)}nav button.on svg{filter:none}
+.zm button{border-radius:8px;box-shadow:none;background:none!important;border:1px solid var(--line);color:var(--ink)!important}
+.toast{border-radius:8px}
+/* 地図の丸は1色に */
+.jmap{background:#ecebe6!important;border-radius:8px!important;box-shadow:none!important}.mzoom button{box-shadow:none!important;border:1px solid var(--line)!important;border-radius:8px!important}
+.mdot circle{fill:var(--acc)!important}
+.cities button{border-radius:8px;box-shadow:none}
+.cities button.on{background:var(--ink);border-color:var(--ink)}
+.ib .ic{width:auto;min-width:36px;height:auto;padding:2px 6px;font-size:10.5px;font-weight:600;background:none;border:1px solid var(--line);border-radius:4px;color:var(--ink)}
 </style>
 </head>
 <body>
-<div class="phone"><div class="protobar">デザインの試作品です（今のアプリは変わりません）</div>
+<div class="phone"><div class="protobar">デザインの試作品（AIっぽさを消した版）です。今のアプリは変わりません</div>
 <header>
   <div class="top"><div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><div><h1>ライブ予定帳</h1><small>HEROINES のライブ・イベント</small></div></div><div style="display:flex;gap:4px;align-items:center"><button type="button" class="bell" id="bell" data-a="inbox" aria-label="お知らせ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span class="dot" id="dot"></span></button></div></div>
   
