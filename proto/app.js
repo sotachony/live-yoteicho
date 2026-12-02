@@ -1,4 +1,3 @@
-// 試作品は保存先を分ける（今のアプリの推し・行く予定は読むだけで、書き換えない）
 const LS={getItem:k=>{try{const v=localStorage.getItem("proto:"+k);return v!==null?v:localStorage.getItem(k);}catch(e){return null;}},setItem:(k,v)=>{try{localStorage.setItem("proto:"+k,v);}catch(e){}},removeItem:k=>{try{localStorage.removeItem("proto:"+k);}catch(e){}}};
 
 const DATA = window.__DATA__;
@@ -41,9 +40,9 @@ const between = (lo,hi) => pool().filter(e => e.d>=lo && e.d<=hi);
 
 function evCard(e){
   const t=e.tm[0]||""; const [s,en]=t.split("-");
-  return `<button type="button" class="ev" data-i="${DATA.events.indexOf(e)}"><div class="bar" style="--c:${color(e.g)}"></div>
+  return `<button type="button" class="ev" data-i="${DATA.events.indexOf(e)}"><div class="bar" style="background:${color(e.g)}"></div>
     <div class="tm">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
-    <div class="info"><div class="g" style="color:${color(e.g)}">${esc(e.g)}${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">行く</span>':''}${watch.has(key(e))?'<span class="mk wt">注目</span>':''}${e.k.length?'<span class="mk tk">🎫 申込情報あり</span>':''}</div><div class="t">${esc(e.t)}</div>${e.v?`<div class="v">📍 ${esc(e.v)}</div>`:""}${(e.up||[]).length?`<div class="upd">「${esc(e.up[e.up.length-1].from)}」から詳細が出ました</div>`:""}</div></button>`;
+    <div class="info"><div class="g" style="color:${color(e.g)}">${esc(e.g)}${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">✓ 行く</span>':''}${watch.has(key(e))?'<span class="mk wt">★ 注目</span>':''}${e.k.length?'<span class="mk tk">🎫 申込情報あり</span>':''}</div><div class="t">${esc(e.t)}</div>${e.v?`<div class="v">📍 ${esc(e.v)}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」から詳細が出ました</div>`:""}</div></button>`;
 }
 function dayBlocks(evs){
   if(!evs.length) return `<div class="empty">${fmode==="oshi"&&!oshi.size?"マイページから推しグループを選んでください":fmode==="pick"&&!pick.size?"「グループを選ぶ」から見たいグループを選んでください":"この期間の予定はありません"}</div>`;
@@ -60,7 +59,7 @@ function monthCal(y,m,nav,evsIn,kind){
   for(let i=0;i<start;i++) cells+=`<div class="cell blank"></div>`;
   for(let d=1; d<=days; d++){
     const ds=fmt(y,m,d); const list=by[ds]||[];
-    const labs=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="--c:${color(e.g)}">${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("");
+    const labs=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("");
     const more=list.length>3?`<span class="more">+${list.length-3}</span>`:"";
     cells+=`<button type="button" class="cell ${ds===TODAY?'today':''} ${ds<TODAY?'past':''} ${ds===selD?'sel':''}" ${go?'data-gd':'data-d'}="${ds}"><span class="num">${d}</span>${labs}${more}</button>`;
   }
@@ -68,7 +67,7 @@ function monthCal(y,m,nav,evsIn,kind){
   return `<div class="month"><div class="mh">${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="-1" aria-label="前の月">‹</button>`:''}<div class="mt"><b>${y}年${m}月</b><span>${evs.length}件・${gs.length}グループ</span></div>${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="1" aria-label="次の月">›</button>`:''}</div>
     ${nav&&!go?`<div class="zm">表示の大きさ <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
     <div class="calwrap" style="--z:${ZOOMS[zi]}"><div class="wk">${WD.map(w=>`<div>${w}</div>`).join("")}</div><div class="grid">${cells}</div></div>
-    <div class="legend">${gs.map(g=>`<span style="--c:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div></div>`;
+    <div class="legend">${gs.map(g=>`<span style="background:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div></div>`;
 }
 function renderMain(){
   const main=document.getElementById("main");
@@ -141,15 +140,15 @@ function officialLink(e){
 }
 function openSheet(e){
   const t=e.tm[0]||""; const sh=document.getElementById("sheet");
-  sh.innerHTML=`<div class="grab"></div><div class="g" style="font-size:13px"><span class="gp" style="--c:${color(e.g)}">${esc(e.g)}</span></div><h2>${esc(cleanTitle(e.t))}</h2>
+  sh.innerHTML=`<div class="grab"></div><div class="g" style="color:${color(e.g)};font-size:13px">${esc(e.g)}</div><h2>${esc(e.t)}</h2>
    <div class="row"><span>日付</span><span>${md(e.d)}(${WD[dow(e.d)]})</span></div>
    <div class="row"><span>時間</span><span>${t?esc(t.replace("-","〜")):"未定"}</span></div>
    <div class="row"><span>会場</span><span>${e.v?esc(e.v):"—"}</span></div>
    <div class="row"><span>情報元</span><span>${esc(e.s)}</span></div>${officialLink(e)}${e.u?'<div class="row"><span>状態</span><span>未確定（詳細が出たら通知します）</span></div>':''}
-   ${e.k.length?`<div class="tks"><div class="tkh">チケット・申込</div>${e.k.map(k=>`<div class="tkr"><b>${esc(k.w)}</b><span>${md(k.u.slice(0,10))}(${WD[dow(k.u.slice(0,10))]}) ${esc(k.u.slice(11))}まで</span>${k.src?`<a href="${esc(k.src)}" target="_blank" rel="noopener">公式の投稿を見る</a>`:""}</div>`).join("")}</div>`:`<div class="tks none">チケット・申込の情報はまだありません。${watch.has(key(e))?"出たら通知します。":"「注目する」にすると、出たときに通知します。"}</div>`}
+   ${e.k.length?`<div class="tks"><div class="tkh">🎫 チケット・申込</div>${e.k.map(k=>`<div class="tkr"><b>${esc(k.w)}</b><span>${md(k.u.slice(0,10))}(${WD[dow(k.u.slice(0,10))]}) ${esc(k.u.slice(11))}まで</span>${k.src?`<a href="${esc(k.src)}" target="_blank" rel="noopener">公式の投稿を見る</a>`:""}</div>`).join("")}</div>`:`<div class="tks none">チケット・申込の情報はまだありません。${watch.has(key(e))?"出たら通知します。":"「注目する」にすると、出たときに通知します。"}</div>`}
    <div class="btns">
      <button type="button" class="btn ${going.has(key(e))?'sub':''}" data-a="go" data-i="${DATA.events.indexOf(e)}">${going.has(key(e))?"✓ 行く予定（タップで外す）":"このライブに行く"}</button>
-     <button type="button" class="btn sub" data-a="watch" data-i="${DATA.events.indexOf(e)}">${watch.has(key(e))?"注目中（タップで外す）":"注目する（申込情報が出たら通知）"}</button>
+     <button type="button" class="btn ${watch.has(key(e))?'sub':''}" data-a="watch" data-i="${DATA.events.indexOf(e)}">${watch.has(key(e))?"★ 注目中（タップで外す）":"★ 注目する（申込情報が出たら通知）"}</button>
      <button type="button" class="btn sub" data-a="cal">iPhoneのカレンダーに追加</button></div>`;
   sh.style.display="block"; document.getElementById("bg").style.display="block";
 }
@@ -158,12 +157,12 @@ function inboxItems(){
   DATA.events.forEach(e=>{
     const k=key(e);
     const mark = going.has(k) ? "行く予定" : watch.has(k) ? "注目" : "";
-    if(mark&&notify.ticket) e.k.forEach(t=>{ if(t.u.slice(0,10)>=TODAY) items.push({id:"tk|"+k+"|"+t.w, ic:"申込", t:`【${mark}】${e.g}「${e.t}」の${t.w}が出ています`, sub:`${md(t.u.slice(0,10))}(${WD[dow(t.u.slice(0,10))]}) ${t.u.slice(11)}まで`, i:DATA.events.indexOf(e), sort:t.u, mine:true}); });
-    if(e.d>=TODAY && (mark||oshi.has(e.g)) && notify.detail) (e.up||[]).forEach(u=>items.push({id:"up|"+k+"|"+u.from, ic:"詳細", t:`${mark?`【${mark}】`:""}${e.g}の${md(e.d)}「${u.from}」の詳細が出ました`, sub:`「${e.t}」${e.v?` 会場：${e.v}`:""}${e.tm[0]?` ${e.tm[0].replace("-","〜")}`:""}`, i:DATA.events.indexOf(e), sort:"1"+u.at, mine:true}));
-    if(e.d>=TODAY && oshi.has(e.g) && notify.newev && e.n && e.n>=addDays(TODAY,-7)) items.push({id:"nw|"+k, ic:"新着", t:`${e.g}の新しい予定：${md(e.d)}「${e.t}」`, sub:(e.v?`会場：${e.v}`:"会場未定")+`（${md(e.n)}に追加）`, i:DATA.events.indexOf(e), sort:"2"+e.n, mine:true});
+    if(mark&&notify.ticket) e.k.forEach(t=>{ if(t.u.slice(0,10)>=TODAY) items.push({id:"tk|"+k+"|"+t.w, ic:"🎫", t:`【${mark}】${e.g}「${e.t}」の${t.w}が出ています`, sub:`${md(t.u.slice(0,10))}(${WD[dow(t.u.slice(0,10))]}) ${t.u.slice(11)}まで`, i:DATA.events.indexOf(e), sort:t.u, mine:true}); });
+    if(e.d>=TODAY && (mark||oshi.has(e.g)) && notify.detail) (e.up||[]).forEach(u=>items.push({id:"up|"+k+"|"+u.from, ic:"📝", t:`${mark?`【${mark}】`:""}${e.g}の${md(e.d)}「${u.from}」の詳細が出ました`, sub:`「${e.t}」${e.v?` 📍 ${e.v}`:""}${e.tm[0]?` ${e.tm[0].replace("-","〜")}`:""}`, i:DATA.events.indexOf(e), sort:"1"+u.at, mine:true}));
+    if(e.d>=TODAY && oshi.has(e.g) && notify.newev && e.n && e.n>=addDays(TODAY,-7)) items.push({id:"nw|"+k, ic:"🆕", t:`${e.g}の新しい予定：${md(e.d)}「${e.t}」`, sub:(e.v?`📍 ${e.v}`:"会場未定")+`（${md(e.n)}に追加）`, i:DATA.events.indexOf(e), sort:"2"+e.n, mine:true});
     const mine = going.has(k) || oshi.has(e.g);
-    if(mine && notify.prev && e.d===tom) items.push({mine:true, id:"pv|"+k, ic:"明日", t:`明日は${e.g}「${e.t}」`, sub:e.v?`会場：${e.v}`:"会場は公式でご確認ください", i:DATA.events.indexOf(e), sort:"0"+e.d});
-    if(mine && notify.day && e.d===TODAY) items.push({mine:true, id:"dy|"+k, ic:"今日", t:`今日は${e.g}「${e.t}」`, sub:(e.tm[0]?e.tm[0].replace("-","〜"):"時間未定")+(e.v?` 会場：${e.v}`:""), i:DATA.events.indexOf(e), sort:"0"+e.d});
+    if(mine && notify.prev && e.d===tom) items.push({mine:true, id:"pv|"+k, ic:"📅", t:`明日は${e.g}「${e.t}」`, sub:e.v?`📍 ${e.v}`:"会場は公式でご確認ください", i:DATA.events.indexOf(e), sort:"0"+e.d});
+    if(mine && notify.day && e.d===TODAY) items.push({mine:true, id:"dy|"+k, ic:"🎤", t:`今日は${e.g}「${e.t}」`, sub:(e.tm[0]?e.tm[0].replace("-","〜"):"時間未定")+(e.v?` 📍 ${e.v}`:""), i:DATA.events.indexOf(e), sort:"0"+e.d});
   });
   return items.sort((a,b)=>a.sort<b.sort?-1:1);
 }
@@ -300,9 +299,9 @@ function renderMap(){
   const land=LAND.map(poly=>`<polygon class="land" points="${poly.map(p=>PX(p).join(",")).join(" ")}"/>`).join("");
   const dots=Object.keys(CITY_POS).filter(c=>c!=="那覇").sort((a,b)=>(by[b]||[]).length-(by[a]||[]).length).map(c=>{ const n=(by[c]||[]).length; if(!n) return "";
     const [x,y]=PX(CITY_POS[c]); const r=Math.min(18,7+Math.sqrt(n)*2.2);
-    return `<g class="mdot" data-city="${c}" data-x="${x}" data-y="${y}" data-r="${r}"><circle cx="${x}" cy="${y}" r="${r}" fill="${c===mapCity?'#9b3cf0':'#ff2aa0'}" fill-opacity=".85" stroke="#fff" stroke-width="2"/><text class="n" x="${x}" y="${(+y+4)}" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${n}</text><text class="l" x="${(+x+r+3)}" y="${(+y+4)}">${c}</text></g>`; }).join("");
+    return `<g class="mdot" data-city="${c}" data-x="${x}" data-y="${y}" data-r="${r}"><circle cx="${x}" cy="${y}" r="${r}" fill="${c===mapCity?'#e0157a':'#ff2aa0'}" fill-opacity=".85" stroke="#fff" stroke-width="2"/><text class="n" x="${x}" y="${(+y+4)}" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${n}</text><text class="l" x="${(+x+r+3)}" y="${(+y+4)}">${c}</text></g>`; }).join("");
   const naha=(by["那覇"]||[]).length;
-  const inset=`<rect x="8" y="10" width="86" height="40" rx="8" fill="#fff" stroke="#b8c7d9"/><text x="14" y="26" style="font-size:10px">沖縄</text>${naha?`<g class="mdot" data-city="那覇"><circle cx="60" cy="35" r="9" fill="${mapCity==='那覇'?'#9b3cf0':'#ff2aa0'}" stroke="#fff" stroke-width="2"/><text x="60" y="39" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${naha}</text></g>`:""}`;
+  const inset=`<rect x="8" y="10" width="86" height="40" rx="8" fill="#fff" stroke="#b8c7d9"/><text x="14" y="26" style="font-size:10px">沖縄</text>${naha?`<g class="mdot" data-city="那覇"><circle cx="60" cy="35" r="9" fill="${mapCity==='那覇'?'#e0157a':'#ff2aa0'}" stroke="#fff" stroke-width="2"/><text x="60" y="39" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${naha}</text></g>`:""}`;
   const order=[...Object.keys(CITY_POS),"オンライン","不明"].filter(c=>by[c]);
   const list=mapCity?(by[mapCity]||[]):[];
   return `<div class="span">${[["week","1週間"],["month","1か月"],["all","すべて"]].map(([k,l])=>`<button type="button" class="chip ${mapSpan===k?'on':''}" data-ms="${k}">${l}</button>`).join("")}</div>
@@ -423,7 +422,7 @@ function applyState(d){
     else if(oshi.size||going.size||watch.size||pick.size) pushCloud();
   }catch(e){}
 })();
-/* ===== デザイン試作：見た目を作る部分 ===== */
+/* ===== 新しいデザイン：見た目を作る部分 ===== */
 let dayView=TODAY;  // 「日」で選んでいる日
 const PIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const CLOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -453,13 +452,13 @@ function clusters(evs){
 }
 function clusterTitle(c){ const cnt={}; c.evs.forEach(e=>{ const t=cleanTitle(e.t); cnt[t]=(cnt[t]||0)+1; });
   return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.length-b.length)[0]; }
-function marks(e){ return `${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">行く</span>':''}${watch.has(key(e))?'<span class="mk wt">注目</span>':''}${e.k.length?'<span class="mk tk">申込あり</span>':''}`; }
+function marks(e){ return `${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">✓ 行く</span>':''}${watch.has(key(e))?'<span class="mk wt">★ 注目</span>':''}${e.k.length?'<span class="mk tk">🎫 申込</span>':''}`; }
 const gpill=g=>`<span class="gp" style="--c:${color(g)}">${esc(g)}</span>`;
 function evCard(e){
   const [s,en]=span(e), st=state(e);
   return `<button type="button" class="ev ${st}" data-i="${DATA.events.indexOf(e)}">
     <div class="tm ${s?'':'no'}">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
-    <div class="info"><div>${gpill(e.g)}${st==="live"?'<span class="now">開催中</span>':''}${marks(e)}</div><div class="t">${esc(cleanTitle(e.t))}</div>${e.v||e.c?`<div class="v">${PIN}<span>${esc(e.v||"会場未定")}</span>${e.c&&e.c!=="不明"&&!(e.v||"").includes(e.c)?`<span class="city">${esc(e.c)}</span>`:""}</div>`:""}${(e.up||[]).length?`<div class="upd">「${esc(e.up[e.up.length-1].from)}」の詳しい内容が出ました</div>`:""}</div></button>`;
+    <div class="info"><div>${gpill(e.g)}${st==="live"?'<span class="now">開催中</span>':''}${marks(e)}</div><div class="t">${esc(cleanTitle(e.t))}</div>${e.v||e.c?`<div class="v">${PIN}<span>${esc(e.v||"会場未定")}</span>${e.c&&e.c!=="不明"&&!(e.v||"").includes(e.c)?`<span class="city">${esc(e.c)}</span>`:""}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」の詳しい内容が出ました</div>`:""}</div></button>`;
 }
 function clusterCard(c){
   const gs=[...new Set(c.evs.map(e=>e.g))];
@@ -508,7 +507,7 @@ renderMy=function(){
   document.getElementById("my").innerHTML = hero +
     `<h3>行く予定のカレンダー</h3><div class="${gAll.length?'':'compact'}">${monthCal(curGo.y,curGo.m,true,gAll,"go")}</div>
      ${gAll.length?`<div class="daylist"><h3>${md(selGo)}(${WD[dow(selGo)]})に行く予定</h3>${gSel.length?gSel.map(evCard).join(""):'<div class="empty small">この日に行く予定はありません</div>'}</div>`:""}
-     <h3>注目しているライブ <span class="cnt">${w.length}件</span></h3>${w.length?w.map(evCard).join(""):'<div class="empty small">予定をタップして「注目する」を押すと、ここに並びます。申込の情報が出たらお知らせします</div>'}`;
+     <h3>★ 注目しているライブ <span class="cnt">${w.length}</span></h3>${w.length?w.map(evCard).join(""):'<div class="empty small">予定をタップして「注目する」を押すと、ここに並びます。申込の情報が出たらお知らせします</div>'}`;
 };
 document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-sd]"); if(!b) return;
   ev.stopImmediatePropagation(); dayView=b.dataset.sd; renderMain(); }, true);
@@ -530,15 +529,15 @@ function monthCal(y,m,nav,evsIn,kind){
   for(let d=1; d<=days; d++){
     const ds=fmt(y,m,d); const list=by[ds]||[]; const w=dow(ds);
     let inner;
-    if(names){ inner=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="--c:${color(e.g)}">${oshi.has(e.g)?"♥":""}${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("")+(list.length>3?`<span class="more">+${list.length-3}</span>`:""); }
-    else { inner=list.length?`<span class="dots">${list.slice(0,6).map(e=>`<i style="--c:${color(e.g)}"></i>`).join("")}</span><span class="cnum">${list.length}組</span>`:""; }
+    if(names){ inner=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${oshi.has(e.g)?"♥":""}${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("")+(list.length>3?`<span class="more">+${list.length-3}</span>`:""); }
+    else { inner=list.length?`<span class="dots">${list.slice(0,6).map(e=>`<i style="background:${color(e.g)}"></i>`).join("")}</span><span class="cnum">${list.length}組</span>`:""; }
     cells+=`<button type="button" class="cell ${names?'':'dotmode'} ${ds===TODAY?'today':''} ${ds<TODAY?'past':''} ${ds===selD?'sel':''} ${w===0?'sun':w===6?'sat':''}" ${go?'data-gd':'data-d'}="${ds}"><span class="num">${d}</span>${inner}</button>`;
   }
   const gs=[...new Set(evs.map(e=>e.g))];
   return `<div class="month"><div class="mh">${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="-1" aria-label="前の月">‹</button>`:''}<div class="mt"><b>${y}年${m}月</b><span>${evs.length}件・${gs.length}グループ</span></div>${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="1" aria-label="次の月">›</button>`:''}</div>
     ${nav&&!go?`<div class="zm">表示の大きさ <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
     <div class="calwrap" style="--z:${ZOOMS[zi]}"><div class="wk">${WD.map(w=>`<div>${w}</div>`).join("")}</div><div class="grid">${cells}</div></div>
-    ${names&&!go?`<div class="legend">${gs.map(g=>`<span style="--c:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div>`:""}</div>`;
+    ${names&&!go?`<div class="legend">${gs.map(g=>`<span style="background:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div>`:""}</div>`;
 }
 const _render=render;
 render=function(){ _render(); document.querySelector("header").classList.toggle("nolist",tab!=="list"); };
@@ -571,7 +570,7 @@ function shrink(file){ return new Promise((res,rej)=>{ const u=URL.createObjectU
 let memoKey="", memoEv=null, memoTimer=0, photoUrls=[];
 function memoHtml(k){
   const m=memoOf(k)||{c:0,m:""};
-  return `<div class="memo" id="memo"><div class="memoh">ライブの記録 <small>この端末にだけ保存</small></div>
+  return `<div class="memo" id="memo"><div class="memoh">📝 ライブの記録 <small>この端末にだけ保存</small></div>
     <div class="chk"><span>撮ったチェキ</span><div class="ctr"><button type="button" data-mc="-1" aria-label="1枚減らす">−</button><b id="mcnt">${m.c||0}</b><span>枚</span><button type="button" data-mc="1" aria-label="1枚増やす">＋</button></div></div>
     <label class="mlab" for="mtext">話したこと・メモ</label>
     <textarea id="mtext" rows="4" autocomplete="off" autocorrect="on" placeholder="例：新曲の話をした、髪型をほめてもらった">${esc(m.m||"")}</textarea>
@@ -634,12 +633,12 @@ document.addEventListener("change", async ev=>{
 });
 // 一覧のカードに📝を出す
 const _marksM=marks;
-marks=function(e){ return _marksM(e)+(hasMemo(key(e))?'<span class="mk mm">記録あり</span>':''); };
+marks=function(e){ return _marksM(e)+(hasMemo(key(e))?'<span class="mk mm">📝 記録</span>':''); };
 // マイライブに「ライブの記録」を足す
 function recordsHtml(){
   const list=Object.entries(memos).filter(([k,m])=>hasMemo(k)).sort((a,b)=>b[1].d.localeCompare(a[1].d));
   const tc=list.reduce((s,[,m])=>s+(m.c||0),0);
-  return `<h3>ライブの記録 <span class="cnt">${list.length}件</span>${tc?`<span class="cnt">・チェキ 合計${tc}枚</span>`:""}</h3>`+
+  return `<h3>📝 ライブの記録 <span class="cnt">${list.length}</span>${tc?`<span class="cnt">チェキ ${tc}枚</span>`:""}</h3>`+
     (list.length?list.map(([k,m])=>`<button type="button" class="rec" data-rec="${esc(k)}"><span class="rd">${md(m.d)}<small>${WD[dow(m.d)]}</small></span><span class="ri"><span class="gp" style="--c:${color(m.g)}">${esc(m.g)}</span><b>${esc(cleanTitle(m.t))}</b><small>${m.c?`チェキ${m.c}枚`:""}${m.c&&m.p?"・":""}${m.p?`写真${m.p}枚`:""}${(m.m||"").trim()?`${m.c||m.p?"・":""}${esc((m.m||"").trim().slice(0,30))}${(m.m||"").trim().length>30?"…":""}`:""}</small></span></button>`).join("")
      :'<div class="empty small">予定を開いて、いちばん下の「ライブの記録」にチェキの枚数やメモ・写真を残せます</div>');
 }
