@@ -731,8 +731,8 @@ function importantHtml(){
   const items=importantItems(); if(!items.length) return "";
   const row=x=>{ const i=DATA.events.indexOf(x.e);
     if(x.kind==="dl"){ const [lab,cls]=dueLabel(x.t.u);
-      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(x.e.g)}　${esc(x.t.w)}</b><small>${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで・${esc(cleanTitle(x.e.t))}</small></span><span class="who">${x.mine}</span></button>`; }
-    return `<button type="button" class="imp" data-i="${i}"><span class="due info">詳細</span><span class="it"><b>${esc(x.e.g)}の${md(x.e.d)}の内容が出ました</b><small>「${esc(x.u.from)}」→「${esc(cleanTitle(x.e.t))}」</small></span><span class="who">${x.mine}</span></button>`; };
+      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}${x.e.v?`・${esc(x.e.v)}`:""}</small><small>${esc(x.t.w)}：${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで</small></span><span class="who">${x.mine}</span></button>`; }
+    return `<button type="button" class="imp" data-i="${i}"><span class="due info">詳細</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}</small><small>「${esc(x.u.from)}」の詳しい内容が出ました</small></span><span class="who">${x.mine}</span></button>`; };
   const SHOW=4;
   return `<div class="imps"><h3>締切・大事なお知らせ <span class="cnt">${items.length}件</span></h3>${items.slice(0,SHOW).map(row).join("")}${items.length>SHOW?`<details><summary>ほか${items.length-SHOW}件を見る</summary>${items.slice(SHOW).map(row).join("")}</details>`:""}</div>`;
 }
