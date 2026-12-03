@@ -141,6 +141,7 @@ function officialLink(e){
 // チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
 // 新しいタブではなく同じ画面で開く：iPhoneにTicketDiveやTIGETなどのアプリが入っていれば、アプリで開かれやすくなる（入っていなければサイトが開く）
 function ticketLinks(e){
+  return ""; // 詳しい画面のチケットボタンは出さない（2026-12-03 そうたさんの判断）
   return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
 }
 function openSheet(e){

@@ -21,7 +21,7 @@ const md = s => { const p=parse(s); return `${p.m}/${p.d}`; };
 const guard = s => String(s).replace(/カード番号/g,"カードの番号").replace(/暗証番号/g,"暗証の番号").replace(/パスワード/g,"パス・ワード");
 const esc = s => guard(String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-let view="today", tab="list", sel=TODAY;
+let view="today", tab="my", sel=TODAY;
 let selGo=TODAY, curGo=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})();  // 行く予定のカレンダー
 let mapSpan="month", mapCity="";
 const MAP_Z=[1,1.6,2.4,3.4,4.6]; let mapZ=0, mapScroll=null;  // 地図だけの拡大（ボタンと2本指で）  // 地図: 期間と選んだ都市
@@ -140,8 +140,10 @@ function officialLink(e){
   return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
 }
 // チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
+// 新しいタブではなく同じ画面で開く：iPhoneにTicketDiveやTIGETなどのアプリが入っていれば、アプリで開かれやすくなる（入っていなければサイトが開く）
 function ticketLinks(e){
-  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" target="_blank" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
+  return ""; // 詳しい画面のチケットボタンは出さない（2026-12-03 そうたさんの判断）
+  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
 }
 function openSheet(e){
   const t=e.tm[0]||""; const sh=document.getElementById("sheet");
@@ -304,9 +306,9 @@ function renderMap(){
   const land=LAND.map(poly=>`<polygon class="land" points="${poly.map(p=>PX(p).join(",")).join(" ")}"/>`).join("");
   const dots=Object.keys(CITY_POS).filter(c=>c!=="那覇").sort((a,b)=>(by[b]||[]).length-(by[a]||[]).length).map(c=>{ const n=(by[c]||[]).length; if(!n) return "";
     const [x,y]=PX(CITY_POS[c]); const r=Math.min(18,7+Math.sqrt(n)*2.2);
-    return `<g class="mdot" data-city="${c}" data-x="${x}" data-y="${y}" data-r="${r}"><circle cx="${x}" cy="${y}" r="${r}" fill="${c===mapCity?'#9b3cf0':'#ff2aa0'}" fill-opacity=".85" stroke="#fff" stroke-width="2"/><text class="n" x="${x}" y="${(+y+4)}" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${n}</text><text class="l" x="${(+x+r+3)}" y="${(+y+4)}">${c}</text></g>`; }).join("");
+    return `<g class="mdot" data-city="${c}" data-x="${x}" data-y="${y}" data-r="${r}"><circle cx="${x}" cy="${y}" r="${r}" fill="${c===mapCity?'#e0157a':'#ff2aa0'}" fill-opacity=".85" stroke="#fff" stroke-width="2"/><text class="n" x="${x}" y="${(+y+4)}" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${n}</text><text class="l" x="${(+x+r+3)}" y="${(+y+4)}">${c}</text></g>`; }).join("");
   const naha=(by["那覇"]||[]).length;
-  const inset=`<rect x="8" y="10" width="86" height="40" rx="8" fill="#fff" stroke="#b8c7d9"/><text x="14" y="26" style="font-size:10px">沖縄</text>${naha?`<g class="mdot" data-city="那覇"><circle cx="60" cy="35" r="9" fill="${mapCity==='那覇'?'#9b3cf0':'#ff2aa0'}" stroke="#fff" stroke-width="2"/><text x="60" y="39" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${naha}</text></g>`:""}`;
+  const inset=`<rect x="8" y="10" width="86" height="40" rx="8" fill="#fff" stroke="#b8c7d9"/><text x="14" y="26" style="font-size:10px">沖縄</text>${naha?`<g class="mdot" data-city="那覇"><circle cx="60" cy="35" r="9" fill="${mapCity==='那覇'?'#e0157a':'#ff2aa0'}" stroke="#fff" stroke-width="2"/><text x="60" y="39" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${naha}</text></g>`:""}`;
   const order=[...Object.keys(CITY_POS),"オンライン","不明"].filter(c=>by[c]);
   const list=mapCity?(by[mapCity]||[]):[];
   return `<div class="span">${[["week","1週間"],["month","1か月"],["all","すべて"]].map(([k,l])=>`<button type="button" class="chip ${mapSpan===k?'on':''}" data-ms="${k}">${l}</button>`).join("")}</div>
@@ -461,7 +463,7 @@ function marks(e){ return `${e.u?'<span class="tent">未確定</span>':''}${goin
 const gpill=g=>`<span class="gp" style="--c:${color(g)}">${esc(g)}</span>`;
 function evCard(e){
   const [s,en]=span(e), st=state(e);
-  return `<button type="button" class="ev ${st}" data-i="${DATA.events.indexOf(e)}">
+  return `<button type="button" class="ev tk ${st} ${going.has(key(e))?'go':''}" data-i="${DATA.events.indexOf(e)}">
     <div class="tm ${s?'':'no'}">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
     <div class="info"><div>${gpill(e.g)}${st==="live"?'<span class="now">開催中</span>':''}${marks(e)}</div><div class="t">${esc(cleanTitle(e.t))}</div>${e.v||e.c?`<div class="v">${PIN}<span>${esc(e.v||"会場未定")}</span>${e.c&&e.c!=="不明"&&!(e.v||"").includes(e.c)?`<span class="city">${esc(e.c)}</span>`:""}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」の詳しい内容が出ました</div>`:""}</div></button>`;
 }
@@ -483,7 +485,7 @@ function dayBlocks(evs, sticky=true){
   if(!evs.length) return emptyMsg();
   const by={}; evs.forEach(e=>(by[e.d]=by[e.d]||[]).push(e));
   return Object.keys(by).sort().map(d=>{ const cs=clusters(by[d]);
-    return `<section class="day"><div class="dayh"><b>${md(d)}(${WD[dow(d)]})</b>${d===TODAY?'<span class="badge">今日</span>':''}<span class="dsum">${cs.length}公演・${new Set(by[d].map(e=>e.g)).size}組</span></div>${cs.map(clusterCard).join("")}</section>`; }).join("");
+    return `<section class="day"><div class="dayh">${datePlate(d)}${d===TODAY?'<span class="badge">今日</span>':''}<span class="dsum">${cs.length}公演・${new Set(by[d].map(e=>e.g)).size}組</span></div>${cs.map(clusterCard).join("")}</section>`; }).join("");
 }
 function dateStrip(){
   let h=""; for(let i=0;i<21;i++){ const d=addDays(TODAY,i); const n=new Set(between(d,d).map(e=>e.g)).size; const w=dow(d);
@@ -508,7 +510,7 @@ renderMy=function(){
   const gSel=gAll.filter(e=>e.d===selGo);
   const days=next?Math.round((Date.UTC(parse(next.d).y,parse(next.d).m-1,parse(next.d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5):0;
   const hero=next?`<div class="hero"><div class="cd"><b>${days===0?"今日":days}</b><small>${days===0?"":"日後"}</small></div><small>次に行くライブ</small><b>${esc(cleanTitle(next.t))}</b><div class="hm">${md(next.d)}(${WD[dow(next.d)]}) ${esc(span(next)[0]||"時間未定")}・${esc(next.g)}${next.v?`・${esc(next.v)}`:""}</div></div>`
-   :`<div class="emptyc"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div><b>まだ行く予定がありません</b><p>予定をタップして「このライブに行く」を押すと、<br>ここにカウントダウンとカレンダーが出ます</p><button type="button" class="btn" data-tab="list">予定を見に行く</button></div>`;
+   :`<div class="emptyc"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div><b>まだ行く予定がありません</b><p>「さがす」でライブを開いて「このライブに行く」を押すと、<br>ここにカウントダウンとチケットが並びます</p><button type="button" class="btn" data-tab="list">ライブをさがす</button></div>`;
   document.getElementById("my").innerHTML = hero +
     `<h3>行く予定のカレンダー</h3><div class="${gAll.length?'':'compact'}">${monthCal(curGo.y,curGo.m,true,gAll,"go")}</div>
      ${gAll.length?`<div class="daylist"><h3>${md(selGo)}(${WD[dow(selGo)]})に行く予定</h3>${gSel.length?gSel.map(evCard).join(""):'<div class="empty small">この日に行く予定はありません</div>'}</div>`:""}
@@ -654,6 +656,98 @@ const _backupM=backupCode;
 backupCode=function(){ const c=_backupM(); try{ const st=JSON.parse(decodeURIComponent(escape(atob(c.slice(5))))); st.mm=memos; return "LYT1."+btoa(unescape(encodeURIComponent(JSON.stringify(st)))); }catch(e){ return c; } };
 const _restoreM=restoreCode;
 restoreCode=function(code){ const ok=_restoreM(code); if(ok){ try{ const st=JSON.parse(decodeURIComponent(escape(atob(String(code).trim().slice(5))))); if(st.mm){ memos=Object.assign({},st.mm,memos); saveMemos(); } }catch(e){} } return ok; };
+
+/* ===== テーマの色（推しの色） ===== */
+// 明るい色（黄・水色・白など）は、文字やボタンの字が読めるように「濃い色」と「ボタンの字の色」を別に決めている
+const THEMES=[
+ {n:"ピンク",  g:["#FF3299","#FF3299"],a:"#DB006E",on:"#fff",   bg:"#f8f4f6",ch:"#ffeaf4",ln:"#f1e4ea"},  // HEROINES公式サイトのピンク（#FF3299）。小さい文字だけ、読みやすいように同じ色合いで少し濃く
+ {n:"薄ピンク",g:["#ffc6de","#ff94c0"],a:"#d23f80",on:"#4a1530",bg:"#faf5f7",ch:"#ffeef5",ln:"#f2e6ec"},
+ {n:"赤",      g:["#ff6a6f","#e5193b"],a:"#cc1234",on:"#fff",   bg:"#f9f4f4",ch:"#fde9ea",ln:"#f0e4e4"},
+ {n:"オレンジ",g:["#ffab5e","#ff7a00"],a:"#c85a00",on:"#fff",   bg:"#faf6f1",ch:"#fff0e0",ln:"#f1e8de"},
+ {n:"黄色",    g:["#ffe680","#ffc800"],a:"#8f6800",on:"#2a2200",bg:"#faf8ef",ch:"#fff6cc",ln:"#efe9d2"},
+ {n:"黄緑",    g:["#cdf06a","#94d42a"],a:"#4f7f00",on:"#1f2b00",bg:"#f6f9ef",ch:"#eef8d8",ln:"#e4ecd2"},
+ {n:"緑",      g:["#45d283","#12a454"],a:"#0a7f40",on:"#fff",   bg:"#f3f8f4",ch:"#e2f5e9",ln:"#dfece3"},
+ {n:"ミント",  g:["#9df2d6","#45d3aa"],a:"#0f8a69",on:"#0b2e25",bg:"#f2f9f6",ch:"#dcf6ec",ln:"#d9ece4"},
+ {n:"水色",    g:["#9adcff","#40b8f5"],a:"#0874ad",on:"#062a3d",bg:"#f2f8fb",ch:"#def2fc",ln:"#d9e9f1"},
+ {n:"青",      g:["#6a96ff","#2756e8"],a:"#1f45c2",on:"#fff",   bg:"#f3f5fb",ch:"#e3eafc",ln:"#dfe4f1"},
+ {n:"紺",      g:["#4a5ca8","#1d2a6b"],a:"#233483",on:"#fff",   bg:"#f3f4f8",ch:"#e4e7f2",ln:"#e0e2ec"},
+ {n:"紫",      g:["#bb82ff","#8b3cf0"],a:"#7429d0",on:"#fff",   bg:"#f6f3fb",ch:"#efe6fc",ln:"#e7e1f2"},
+ {n:"ラベンダー",g:["#ddcbff","#b79ff5"],a:"#6f55c0",on:"#2a1f45",bg:"#f7f5fc",ch:"#efe9fd",ln:"#e7e3f3"},
+ {n:"白",      g:["#ffffff","#e8e8ee"],a:"#4d4d57",on:"#1c1b19",bg:"#f6f6f7",ch:"#ececef",ln:"#e4e4e8",edge:1},
+ {n:"黒",      g:["#45454b","#111113"],a:"#1c1b19",on:"#fff",   bg:"#f5f5f4",ch:"#e9e8e6",ln:"#e2e1de"},
+ {n:"金",      g:["#f2da92","#c9a227"],a:"#86690c",on:"#2b2200",bg:"#faf7ef",ch:"#f6eccb",ln:"#ece5cf"},
+ {n:"銀",      g:["#eceef2","#b3b9c3"],a:"#535a66",on:"#1c1b19",bg:"#f5f6f7",ch:"#e8eaee",ln:"#e1e3e8",edge:1},
+];
+const rgbOf=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(",");
+// テーマの選択はいったん止めている（見にくいため・2026-12-02）。色はピンクで固定
+const THEME_PICK=false;
+let themeName="ピンク"; if(THEME_PICK){ try{ themeName=LS.getItem("theme")||"ピンク"; }catch(e){} }
+function applyTheme(){
+  const t=THEMES.find(x=>x.n===themeName)||THEMES[0];
+  const r=document.documentElement.style;
+  r.setProperty("--a1",t.g[1]); r.setProperty("--a2",t.a); r.setProperty("--on",t.on);
+  r.setProperty("--grad",`linear-gradient(135deg,${t.g[0]},${t.g[1]})`);
+  r.setProperty("--bg",t.bg); r.setProperty("--chip",t.ch); r.setProperty("--line",t.ln);
+  r.setProperty("--glow",`rgba(${rgbOf(t.g[1])},.28)`); r.setProperty("--edge",t.edge?"inset 0 0 0 1px rgba(0,0,0,.12)":"none");
+  const m=document.querySelector('meta[name="theme-color"]'); m&&m.setAttribute("content",t.bg);
+}
+applyTheme();
+function themeHtml(){
+  return `<h3>テーマの色（推しの色）</h3><p class="note" style="margin:0 0 8px;text-align:left">推しのメンバーカラーを選ぶと、アプリ全体の色が変わります</p>
+  <div class="thm">${THEMES.map(t=>`<button type="button" class="th ${t.n===themeName?'on':''}" data-theme="${t.n}" aria-label="${t.n}"><i style="background:linear-gradient(135deg,${t.g[0]},${t.g[1]});${t.edge?'box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)':''}"></i><span>${t.n}</span></button>`).join("")}</div>`;
+}
+const _renderSettingsT=renderSettings;
+renderSettings=function(){ _renderSettingsT(); if(!THEME_PICK) return; const el=document.getElementById("settings"); const h=el.querySelector("h3"); h?h.insertAdjacentHTML("beforebegin",themeHtml()):el.insertAdjacentHTML("beforeend",themeHtml()); };
+document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-theme]"); if(!b) return;
+  ev.stopImmediatePropagation(); themeName=b.dataset.theme; try{ LS.setItem("theme",themeName); }catch(e){} applyTheme(); renderSettings(); toast(`テーマを「${themeName}」にしました`); },true);
+
+
+/* ===== A案：チケット風の見た目 ===== */
+function datePlate(d){ const p=parse(d); return `<span class="dp"><b>${p.d}</b><span>${p.m}月<br>${WD[dow(d)]}曜</span></span>`; }
+const _openSheetTk=openSheet;
+openSheet=function(e){ _openSheetTk(e); const sh=document.getElementById("sheet"); const g=sh&&sh.querySelector(".grab");
+  if(g) g.insertAdjacentHTML("afterend",`<div class="tkhead">${datePlate(e.d)}<div>${going.has(key(e))?'<div class="tkn">MY TICKET</div>':''}<div style="font-size:13px;color:var(--sub);font-weight:700">${esc(span(e)[0]||"時間未定")}${e.v?`・${esc(e.v)}`:""}</div></div></div>`); };
+
+
+// ホーム：「次に行くライブ」と行く予定のチケットを1つにまとめる（いちばん近いチケットを大きく、カウントダウン付きで）
+function daysTo(d){ return Math.round((Date.UTC(parse(d).y,parse(d).m-1,parse(d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5); }
+function ticketCard(e,isNext){
+  let h=evCard(e); if(!isNext) return h;
+  const n=daysTo(e.d); const lab=n<=0?"今日":n===1?"明日":`${n}<small>日後</small>`;
+  h=h.replace('class="ev tk','class="ev tk next');
+  return h.replace(/<div class="tm[^"]*">[\s\S]*?<\/div>/, `<div class="tm cdn"><span class="nx">NEXT</span><b>${lab}</b><small>${esc(span(e)[0]||"時間未定")}</small></div>`);
+}
+const _renderMyTk=renderMy;
+renderMy=function(){ _renderMyTk(); const my=document.getElementById("my"); const up=DATA.events.filter(e=>going.has(key(e))&&e.d>=TODAY).sort((a,b)=>(a.d+(span(a)[0]||"99")).localeCompare(b.d+(span(b)[0]||"99")));
+  const hero=my.querySelector(".hero"); if(!up.length) return;
+  const html=`<div class="tix"><h3>行く予定のチケット <span class="cnt">${up.length}枚</span></h3>${up.slice(0,10).map((e,i)=>`<div style="margin-bottom:6px"><div class="tdl">${md(e.d)}(${WD[dow(e.d)]})${i===0?'<span>次に行くライブ</span>':''}</div>${ticketCard(e,i===0)}</div>`).join("")}</div>`;
+  if(hero){ hero.insertAdjacentHTML("afterend",html); hero.remove(); } else my.insertAdjacentHTML("afterbegin",html); };
+
+// ホーム：締切が近い申込など、大事なことを上にまとめる（注目・行く予定・推しのグループ）
+function importantItems(){
+  const n=nowMin(); const hh=String(Math.floor(Math.max(n,0)/60)).padStart(2,"0"), mm=String(Math.max(n,0)%60).padStart(2,"0");
+  const now=`${TODAY} ${hh}:${mm}`; const out=[];
+  DATA.events.forEach(e=>{ const k=key(e); const mine=going.has(k)?"行く予定":watch.has(k)?"注目":oshi.has(e.g)?"推し":"";
+    if(!mine) return;
+    e.k.forEach(t=>{ if(t.u>=now) out.push({kind:"dl",e,t,mine,sort:"0"+t.u}); });
+    if((going.has(k)||watch.has(k))&&e.d>=TODAY) (e.up||[]).forEach(u=>{ if(u.at>=addDays(TODAY,-7)) out.push({kind:"up",e,u,mine,sort:"1"+e.d}); });
+  });
+  return out.sort((a,b)=>a.sort<b.sort?-1:1);
+}
+function dueLabel(u){ const d=u.slice(0,10); const diff=Math.round((Date.UTC(parse(d).y,parse(d).m-1,parse(d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5);
+  return diff<=0?["今日まで","hot"]:diff===1?["明日まで","hot"]:diff<=3?[`あと${diff}日`,"warm"]:[`あと${diff}日`,""]; }
+function importantHtml(){
+  const items=importantItems(); if(!items.length) return "";
+  const row=x=>{ const i=DATA.events.indexOf(x.e);
+    if(x.kind==="dl"){ const [lab,cls]=dueLabel(x.t.u);
+      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}${x.e.v?`・${esc(x.e.v)}`:""}</small><small>${esc(x.t.w)}：${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで${(x.e.tx||[]).length?`（${esc(x.e.tx[0].n)}）`:""}</small></span><span class="who">${x.mine}</span></button>`; }
+    return `<button type="button" class="imp" data-i="${i}"><span class="due info">詳細</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}</small><small>「${esc(x.u.from)}」の詳しい内容が出ました</small></span><span class="who">${x.mine}</span></button>`; };
+  const SHOW=4;
+  return `<div class="imps"><h3>締切・大事なお知らせ <span class="cnt">${items.length}件</span></h3>${items.slice(0,SHOW).map(row).join("")}${items.length>SHOW?`<details><summary>ほか${items.length-SHOW}件を見る</summary>${items.slice(SHOW).map(row).join("")}</details>`:""}</div>`;
+}
+const _renderMyImp=renderMy;
+renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); const h=importantHtml(); if(!h) return;
+  const first=my.firstElementChild; first?first.insertAdjacentHTML("beforebegin",h):my.insertAdjacentHTML("afterbegin",h); };
 
 migrateKeys();
 render();

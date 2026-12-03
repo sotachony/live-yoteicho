@@ -1,0 +1,660 @@
+// 保存はこれまでと同じ場所。試作品で選んだ推しなどは、まだ何も保存していない項目だけ引き継ぐ
+const LS={getItem:k=>{try{const v=localStorage.getItem(k);return v!==null?v:localStorage.getItem("proto:"+k);}catch(e){return null;}},setItem:(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}},removeItem:k=>{try{localStorage.removeItem(k);}catch(e){}}};
+
+const DATA = window.__DATA__;
+// 今日の日付は、開いたときの日本の日付にする（データの日付に固定しない）
+const TODAY = (()=>{ try{ return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
+  catch(e){ const d=new Date(Date.now()+9*3600e3); return d.toISOString().slice(0,10); } })();
+const WD = ["日","月","火","水","木","金","土"];
+const SHORT = {"のんふぃく！":"のんふぃく","アキシブproject":"アキシブ","ヒロインズ研究生大阪":"研究生大阪","ヒロインズ研究生":"研究生","Pastel Closet":"パスクロ","夜光性アミューズ":"よるあみ","ナナコロビヤオキ":"ナナコロ","テンシンランマン":"テンラン","パラレルサイダー":"パラサイ","ポンコツコンポ":"ポンコツ","なう♡すとれーじ":"なうすと","ZUTTOMOTTO":"ずっとも","ハルカエコー":"ハルカ","ラストシーン":"ラスシ","ドレスコード":"ドレコ","GILTY×GILTY":"ギルギル","AdamLilith":"アダムス","CAL&RES":"コーレス","パラディーク":"パラディ","ウメコマチ":"ウメコ","フルコース":"フルコ","HEROINES":"全体"};
+const short = g => SHORT[g] || g;
+const PALETTE = ["#ff2aa0","#9b3cf0","#ff8a00","#0096c7","#1a9e5c","#e8436b","#4f5bd5","#c2410c","#0e8f8a","#b43fd1","#d4a000","#6b7280"];
+const COLORS = {}; DATA.groups.forEach((g,i)=>COLORS[g]=PALETTE[i%PALETTE.length]);
+const color = g => COLORS[g] || "#6b7280";
+
+// 日付は文字列（YYYY-MM-DD）のまま計算する（時差でずれないように）
+const parse = s => { const [y,m,d] = s.split("-").map(Number); return {y,m,d}; };
+const fmt = (y,m,d) => `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+const addDays = (s,n) => { const p=parse(s); const t=new Date(Date.UTC(p.y,p.m-1,p.d+n)); return fmt(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate()); };
+const dow = s => { const p=parse(s); return new Date(Date.UTC(p.y,p.m-1,p.d)).getUTCDay(); };
+const md = s => { const p=parse(s); return `${p.m}/${p.d}`; };
+const guard = s => String(s).replace(/カード番号/g,"カードの番号").replace(/暗証番号/g,"暗証の番号").replace(/パスワード/g,"パス・ワード");
+const esc = s => guard(String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let view="today", tab="list", sel=TODAY;
+let selGo=TODAY, curGo=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})();  // 行く予定のカレンダー
+let mapSpan="month", mapCity="";
+const MAP_Z=[1,1.6,2.4,3.4,4.6]; let mapZ=0, mapScroll=null;  // 地図だけの拡大（ボタンと2本指で）  // 地図: 期間と選んだ都市
+let fmode="all", pick=new Set();  // 表示するグループ: all=すべて / oshi=推しだけ / pick=選んだグループ
+try{ pick=new Set(JSON.parse(LS.getItem("pick")||"[]")); }catch(e){}
+const ZOOMS=[1,1.3,1.6,2]; let zi=0; try{ zi=Math.min(ZOOMS.length-1,Math.max(0,+(LS.getItem("zoom")||0))); }catch(e){}
+let cur=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})();  // 「1か月」で表示中の月
+let oshi=new Set(), notify={day:true,prev:true,ticket:true,newev:true,detail:true}, going=new Set(), watch=new Set();
+try{ oshi=new Set(JSON.parse(LS.getItem("oshi")||"[]")); notify=Object.assign(notify, JSON.parse(LS.getItem("notify")||"{}"));
+     going=new Set(JSON.parse(LS.getItem("going")||"[]")); watch=new Set(JSON.parse(LS.getItem("watch")||"[]")); }catch(e){}
+const save=()=>{ try{ LS.setItem("oshi",JSON.stringify([...oshi])); LS.setItem("notify",JSON.stringify(notify));
+     LS.setItem("going",JSON.stringify([...going])); LS.setItem("watch",JSON.stringify([...watch])); }catch(e){} queueCloud(); };
+const key = e => `${e.g}|${e.d}|${e.t}`;
+
+const pool = () => DATA.events.filter(e => fmode==="all" || (fmode==="oshi" ? oshi.has(e.g) : pick.has(e.g)));
+const between = (lo,hi) => pool().filter(e => e.d>=lo && e.d<=hi);
+
+function evCard(e){
+  const t=e.tm[0]||""; const [s,en]=t.split("-");
+  return `<button type="button" class="ev" data-i="${DATA.events.indexOf(e)}"><div class="bar" style="background:${color(e.g)}"></div>
+    <div class="tm">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
+    <div class="info"><div class="g" style="color:${color(e.g)}">${esc(e.g)}${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">✓ 行く</span>':''}${watch.has(key(e))?'<span class="mk wt">★ 注目</span>':''}${e.k.length?'<span class="mk tk">🎫 申込情報あり</span>':''}</div><div class="t">${esc(e.t)}</div>${e.v?`<div class="v">📍 ${esc(e.v)}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」から詳細が出ました</div>`:""}</div></button>`;
+}
+function dayBlocks(evs){
+  if(!evs.length) return `<div class="empty">${fmode==="oshi"&&!oshi.size?"マイページから推しグループを選んでください":fmode==="pick"&&!pick.size?"「グループを選ぶ」から見たいグループを選んでください":"この期間の予定はありません"}</div>`;
+  const by={}; evs.forEach(e=>(by[e.d]=by[e.d]||[]).push(e));
+  return Object.keys(by).sort().map(d=>`<section class="day"><div class="dayh"><b>${md(d)}(${WD[dow(d)]})</b>${d===TODAY?'<span class="badge">今日</span>':''}<span>${by[d].length}件</span></div>${by[d].map(evCard).join("")}</section>`).join("");
+}
+function monthCal(y,m,nav,evsIn,kind){
+  const first=fmt(y,m,1); const start=dow(first);
+  const days=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const go=kind==="go"; const selD=go?selGo:sel;
+  const evs=evsIn?evsIn.filter(e=>e.d>=fmt(y,m,1)&&e.d<=fmt(y,m,days)):between(fmt(y,m,1),fmt(y,m,days));
+  const by={}; evs.forEach(e=>{ (by[e.d]=by[e.d]||[]); if(!by[e.d].some(x=>x.g===e.g)) by[e.d].push(e); });
+  let cells="";
+  for(let i=0;i<start;i++) cells+=`<div class="cell blank"></div>`;
+  for(let d=1; d<=days; d++){
+    const ds=fmt(y,m,d); const list=by[ds]||[];
+    const labs=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("");
+    const more=list.length>3?`<span class="more">+${list.length-3}</span>`:"";
+    cells+=`<button type="button" class="cell ${ds===TODAY?'today':''} ${ds<TODAY?'past':''} ${ds===selD?'sel':''}" ${go?'data-gd':'data-d'}="${ds}"><span class="num">${d}</span>${labs}${more}</button>`;
+  }
+  const gs=[...new Set(evs.map(e=>e.g))];
+  return `<div class="month"><div class="mh">${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="-1" aria-label="前の月">‹</button>`:''}<div class="mt"><b>${y}年${m}月</b><span>${evs.length}件・${gs.length}グループ</span></div>${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="1" aria-label="次の月">›</button>`:''}</div>
+    ${nav&&!go?`<div class="zm">表示の大きさ <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
+    <div class="calwrap" style="--z:${ZOOMS[zi]}"><div class="wk">${WD.map(w=>`<div>${w}</div>`).join("")}</div><div class="grid">${cells}</div></div>
+    <div class="legend">${gs.map(g=>`<span style="background:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div></div>`;
+}
+function renderMain(){
+  const main=document.getElementById("main");
+  if(view==="map"){ main.innerHTML=renderMap(); const sc=document.getElementById("mscroll"); scaleMarks(); if(sc&&mapScroll){ sc.scrollLeft=mapScroll[0]; sc.scrollTop=mapScroll[1]; } if(sc) sc.addEventListener("scroll",()=>{ mapScroll=[sc.scrollLeft,sc.scrollTop]; },{passive:true}); }
+  else if(view==="today"){ main.innerHTML=dayBlocks(between(TODAY,TODAY)); }
+  else if(view==="week"){ main.innerHTML=dayBlocks(between(TODAY,addDays(TODAY,6))); }
+  else {
+    const t=parse(TODAY); let months=[[cur.y,cur.m]];
+    if(view==="all"){ months=[[t.y,t.m]];
+      const last=DATA.events.reduce((a,e)=>e.d>a?e.d:a,TODAY); const l=parse(last);
+      let y=t.y,m=t.m; while(y<l.y||(y===l.y&&m<l.m)){ m++; if(m>12){m=1;y++;} months.push([y,m]); }
+    }
+    const selEvs=between(sel,sel);
+    main.innerHTML = months.map(([y,m])=>monthCal(y,m,view==="month")).join("") +
+      `<div class="daylist"><h3>${md(sel)}(${WD[dow(sel)]})の予定</h3>${selEvs.length?selEvs.map(evCard).join(""):'<div class="empty">この日の予定はありません</div>'}</div>`;
+  }
+  main.innerHTML += `<p class="note">各グループの公式カレンダー・公式Xの情報をもとに毎日自動で更新します。<br>誤りや漏れがある場合があります。正確な情報は各公式をご確認ください。<br>予定のデータ: ${DATA.asof} 時点（試作品）</p>`;
+}
+function renderFilter(){
+  document.getElementById("filter").innerHTML =
+    `<button type="button" class="chip ${fmode==="all"?'on':''}" data-f="all">すべて</button><button type="button" class="chip ${fmode==="oshi"?'on':''}" data-f="oshi">推しだけ（${oshi.size}）</button><button type="button" class="chip ${fmode==="pick"?'on':''}" data-f="pick">グループを選ぶ${pick.size?`（${pick.size}）`:""}</button>`;
+}
+function renderSettings(){
+  document.getElementById("settings").innerHTML=`<h2 class="mp">マイページ</h2><h3>推しグループ（タップで選ぶ）</h3><div class="gs">${DATA.groups.filter(g=>g!=="HEROINES").map(g=>`<button type="button" class="chip ${oshi.has(g)?'on':''}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>
+  <h3>通知の設定</h3>
+  <div class="sw">推しのライブの前日（20時）<button type="button" class="tog ${notify.prev?'on':''}" data-n="prev"></button></div>
+  <div class="sw">推しのライブの当日（朝8時）<button type="button" class="tog ${notify.day?'on':''}" data-n="day"></button></div>
+  <div class="sw">注目ライブの申込情報が出たとき<button type="button" class="tog ${notify.ticket?'on':''}" data-n="ticket"></button></div>
+  <div class="sw">推しの新しい予定が追加されたとき<button type="button" class="tog ${notify.newev?'on':''}" data-n="newev"></button></div>
+  <div class="sw">未確定の予定（「HEROINES主催@都内」など）の詳細が出たとき<button type="button" class="tog ${notify.detail?'on':''}" data-n="detail"></button></div>
+  <p class="note">通知はアプリ版で動きます（試作品では届きません）。<br>新しい予定は、公式カレンダー・公式Xで見つけたその日のうちにお知らせします。</p>
+  <h3>データの引き継ぎ</h3>
+  <div class="bk card"><p class="note" style="text-align:left;margin:0 0 8px">推し・行く予定・注目は、この端末に保存しています。iPhoneがアプリを閉じたときに消すことがあるので、コードをメモ帳などに保存しておくと、消えても戻せます。</p>
+    <div class="btns"><button type="button" class="btn sub" data-a="bkcopy">引き継ぎコードをコピー</button></div>
+    <textarea id="bkout" readonly style="display:none" aria-label="引き継ぎコード"></textarea>
+    <p class="note" style="text-align:left;margin:12px 0 6px">消えてしまったときは、保存したコードを下に貼り付けてください。</p>
+    <textarea id="bkin" placeholder="LYT1. から始まるコード" aria-label="戻すコード"></textarea>
+    <div class="btns"><button type="button" class="btn" data-a="bkrestore">コードから戻す</button></div></div>`;
+}
+function renderMy(){
+  const up = e => e.d>=TODAY;
+  const g = DATA.events.filter(e=>going.has(key(e))&&up(e));
+  const w = DATA.events.filter(e=>watch.has(key(e))&&up(e));
+  const tk = w.filter(e=>e.k.length);
+  const gAll = DATA.events.filter(e=>going.has(key(e)));
+  const gSel = gAll.filter(e=>e.d===selGo);
+  document.getElementById("my").innerHTML =
+    `<h3>📅 行く予定のカレンダー</h3>${monthCal(curGo.y,curGo.m,true,gAll,"go")}
+     <div class="daylist"><h3>${md(selGo)}(${WD[dow(selGo)]})に行く予定</h3>${gSel.length?gSel.map(evCard).join(""):'<div class="empty small">この日に行く予定はありません</div>'}</div>
+     <h3>✓ 行く予定のライブ（${g.length}）</h3>${g.length?g.map(evCard).join(""):'<div class="empty small">予定をタップして「このライブに行く」を押すと、ここに並びます</div>'}
+     <h3>★ 注目しているライブ（${w.length}）</h3>${w.length?w.map(evCard).join(""):'<div class="empty small">予定をタップして「注目する」を押すと、ここに並びます。チケットや申込の情報が出たら通知します</div>'}
+     ${tk.length?`<h3>🎫 注目ライブの申込情報</h3>${tk.flatMap(e=>e.k.map(k=>`<div class="tkr card"><b>${esc(e.g)}｜${esc(e.t)}</b><span>${esc(k.w)}：${md(k.u.slice(0,10))}(${WD[dow(k.u.slice(0,10))]}) ${esc(k.u.slice(11))}まで</span>${k.src?`<a href="${esc(k.src)}" target="_blank" rel="noopener">公式の投稿を見る</a>`:""}</div>`)).join("")}`:""}`;
+}
+function render(){
+  const L=tab==="list", M=tab==="my", S=tab==="settings";
+  document.getElementById("main").style.display=L?"block":"none";
+  document.getElementById("filter").style.display=L?"flex":"none";
+  document.getElementById("settings").style.display=S?"block":"none";
+  document.getElementById("my").style.display=M?"block":"none";
+  document.getElementById("seg").style.visibility=L?"visible":"hidden";
+  if(L){ renderFilter(); renderMain(); } else if(M) renderMy(); else renderSettings();
+  document.getElementById("bell").style.visibility=L?"visible":"hidden";
+  updateDot();
+}
+// 公式の投稿・公式カレンダーへのリンク（写真などは公式で見てもらう）
+function officialLink(e){
+  if(!e.l||!/^https:\/\/(x\.com|twitter\.com|timetreeapp\.com)\//.test(e.l)) return "";
+  const label=e.lk==="post"?"公式の投稿を見る（写真・詳細）":e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
+  return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
+}
+// チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
+function ticketLinks(e){
+  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" target="_blank" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
+}
+function openSheet(e){
+  const t=e.tm[0]||""; const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="g" style="color:${color(e.g)};font-size:13px">${esc(e.g)}</div><h2>${esc(e.t)}</h2>
+   <div class="row"><span>日付</span><span>${md(e.d)}(${WD[dow(e.d)]})</span></div>
+   <div class="row"><span>時間</span><span>${t?esc(t.replace("-","〜")):"未定"}</span></div>
+   <div class="row"><span>会場</span><span>${e.v?esc(e.v):"—"}</span></div>
+   <div class="row"><span>情報元</span><span>${esc(e.s)}</span></div>${ticketLinks(e)}${officialLink(e)}${e.u?'<div class="row"><span>状態</span><span>未確定（詳細が出たら通知します）</span></div>':''}
+   ${e.k.length?`<div class="tks"><div class="tkh">🎫 チケット・申込</div>${e.k.map(k=>`<div class="tkr"><b>${esc(k.w)}</b><span>${md(k.u.slice(0,10))}(${WD[dow(k.u.slice(0,10))]}) ${esc(k.u.slice(11))}まで</span>${k.src?`<a href="${esc(k.src)}" target="_blank" rel="noopener">公式の投稿を見る</a>`:""}</div>`).join("")}</div>`:`<div class="tks none">チケット・申込の情報はまだありません。${watch.has(key(e))?"出たら通知します。":"「注目する」にすると、出たときに通知します。"}</div>`}
+   <div class="btns">
+     <button type="button" class="btn ${going.has(key(e))?'sub':''}" data-a="go" data-i="${DATA.events.indexOf(e)}">${going.has(key(e))?"✓ 行く予定（タップで外す）":"このライブに行く"}</button>
+     <button type="button" class="btn ${watch.has(key(e))?'sub':''}" data-a="watch" data-i="${DATA.events.indexOf(e)}">${watch.has(key(e))?"★ 注目中（タップで外す）":"★ 注目する（申込情報が出たら通知）"}</button>
+     <button type="button" class="btn sub" data-a="cal">iPhoneのカレンダーに追加</button></div>`;
+  sh.style.display="block"; document.getElementById("bg").style.display="block";
+}
+function inboxItems(){
+  const items=[]; const tom=addDays(TODAY,1);
+  DATA.events.forEach(e=>{
+    const k=key(e);
+    const mark = going.has(k) ? "行く予定" : watch.has(k) ? "注目" : "";
+    if(mark&&notify.ticket) e.k.forEach(t=>{ if(t.u.slice(0,10)>=TODAY) items.push({id:"tk|"+k+"|"+t.w, ic:"🎫", t:`【${mark}】${e.g}「${e.t}」の${t.w}が出ています`, sub:`${md(t.u.slice(0,10))}(${WD[dow(t.u.slice(0,10))]}) ${t.u.slice(11)}まで`, i:DATA.events.indexOf(e), sort:t.u, mine:true}); });
+    if(e.d>=TODAY && (mark||oshi.has(e.g)) && notify.detail) (e.up||[]).forEach(u=>items.push({id:"up|"+k+"|"+u.from, ic:"📝", t:`${mark?`【${mark}】`:""}${e.g}の${md(e.d)}「${u.from}」の詳細が出ました`, sub:`「${e.t}」${e.v?` 📍 ${e.v}`:""}${e.tm[0]?` ${e.tm[0].replace("-","〜")}`:""}`, i:DATA.events.indexOf(e), sort:"1"+u.at, mine:true}));
+    if(e.d>=TODAY && oshi.has(e.g) && notify.newev && e.n && e.n>=addDays(TODAY,-7)) items.push({id:"nw|"+k, ic:"🆕", t:`${e.g}の新しい予定：${md(e.d)}「${e.t}」`, sub:(e.v?`📍 ${e.v}`:"会場未定")+`（${md(e.n)}に追加）`, i:DATA.events.indexOf(e), sort:"2"+e.n, mine:true});
+    const mine = going.has(k) || oshi.has(e.g);
+    if(mine && notify.prev && e.d===tom) items.push({mine:true, id:"pv|"+k, ic:"📅", t:`明日は${e.g}「${e.t}」`, sub:e.v?`📍 ${e.v}`:"会場は公式でご確認ください", i:DATA.events.indexOf(e), sort:"0"+e.d});
+    if(mine && notify.day && e.d===TODAY) items.push({mine:true, id:"dy|"+k, ic:"🎤", t:`今日は${e.g}「${e.t}」`, sub:(e.tm[0]?e.tm[0].replace("-","〜"):"時間未定")+(e.v?` 📍 ${e.v}`:""), i:DATA.events.indexOf(e), sort:"0"+e.d});
+  });
+  return items.sort((a,b)=>a.sort<b.sort?-1:1);
+}
+let readIds=new Set(); try{ readIds=new Set(JSON.parse(LS.getItem("read")||"[]")); }catch(e){}
+function updateDot(){ const n=inboxItems().filter(x=>!readIds.has(x.id)).length; const d=document.getElementById("dot"); d.textContent=n>99?"99+":n; d.style.display=n?"flex":"none"; }
+function openInbox(){
+  const items=inboxItems(); const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="ibh"><b>お知らせ</b>${items.length?'<button type="button" data-a="readall">すべて既読</button>':''}</div>
+   ${items.length?items.map(x=>`<button type="button" class="ib ${readIds.has(x.id)?'':'newi'}" data-i="${x.i}" data-rid="${esc(x.id)}" style="width:100%;text-align:left;border:0;background:${readIds.has(x.id)?'none':'#fff8fd'}"><span class="ic">${x.ic}</span><span>${esc(x.t)}<small>${esc(x.sub)}</small></span></button>`).join(""):'<div class="empty small">お知らせはまだありません。<br>推しを選んだり、ライブに「行く」「注目」を付けると、ここに届きます。</div>'}
+   <p class="note">アプリ版では、新しい予定・未確定の予定の詳細・申込情報もここに届き、スマホの通知でもお知らせします。</p>`;
+  sh.style.display="block"; document.getElementById("bg").style.display="block";
+}
+const saveRead=()=>{ try{ LS.setItem("read",JSON.stringify([...readIds])); }catch(e){} queueCloud(); };
+function openPicker(){
+  const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="ibh"><b>見たいグループを選ぶ</b>${pick.size?'<button type="button" data-a="pickclear">選択をリセット</button>':''}</div>
+   <p class="note" style="text-align:left;margin:0 0 10px">いくつでも選べます。推しとは別に、今だけ見たいグループで絞り込めます。</p>
+   <div class="gs">${DATA.groups.filter(g=>g!=="HEROINES").map(g=>`<button type="button" class="chip ${pick.has(g)?'on':''}" data-pg="${esc(g)}">${esc(g)}</button>`).join("")}</div>
+   <div class="btns"><button type="button" class="btn" data-a="pickok">${pick.size?`${pick.size}グループの予定を見る`:"すべてのグループを見る"}</button></div>`;
+  sh.style.display="block"; document.getElementById("bg").style.display="block";
+}
+function closeSheet(){ document.getElementById("sheet").style.display="none"; document.getElementById("bg").style.display="none"; }
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",2600); }
+
+
+/* ---------- 地図 ---------- */
+const CITY_POS={"札幌":[141.35,43.06],"仙台":[140.87,38.27],"新潟":[139.02,37.9],"金沢":[136.65,36.56],"長野":[138.19,36.65],"さいたま":[139.5,36.15],"千葉":[140.45,35.5],"東京":[139.69,35.69],"横浜":[139.35,35.15],"静岡":[138.38,34.98],"名古屋":[136.9,35.18],"京都":[135.77,35.1],"大阪":[135.5,34.69],"神戸":[135.05,34.62],"岡山":[133.93,34.66],"広島":[132.46,34.39],"福岡":[130.4,33.59],"熊本":[130.7,32.8],"鹿児島":[130.56,31.6],"那覇":[127.68,26.21]};
+const LAND=[
+ [[141.6,45.4],[142.5,44.8],[143.6,44.2],[144.8,43.9],[145.6,43.4],[145.2,43.0],[143.9,42.9],[143.2,42.0],[141.8,42.6],[141.0,42.3],[140.0,41.4],[139.9,42.2],[140.5,43.0],[141.4,43.4],[141.6,44.3]],
+ [[141.5,41.4],[141.6,40.4],[142.0,39.6],[141.6,38.3],[141.0,37.9],[141.0,36.9],[140.7,36.0],[140.8,35.7],[139.9,34.9],[139.8,35.3],[139.1,35.1],[138.8,34.6],[138.2,34.6],[137.0,34.6],[136.8,34.3],[136.0,33.5],[135.1,33.9],[135.4,34.5],[134.2,34.6],[133.0,34.4],[132.2,33.9],[130.9,34.0],[131.4,34.4],[132.6,35.4],[133.4,35.5],[134.4,35.6],[135.7,35.5],[136.0,35.9],[136.7,36.9],[137.0,37.4],[137.3,36.8],[138.5,37.4],[139.4,38.1],[139.7,38.9],[140.0,39.9],[139.9,40.6],[140.3,41.2],[141.0,41.2],[140.9,41.5]],
+ [[132.4,33.4],[133.0,32.7],[133.3,33.4],[134.2,33.2],[134.7,33.8],[134.6,34.2],[133.9,34.4],[133.0,34.0],[132.6,33.9]],
+ [[129.6,33.3],[130.4,33.9],[131.0,33.9],[131.7,33.3],[131.9,32.6],[131.4,31.4],[130.7,31.0],[130.2,31.3],[130.3,32.2],[129.7,32.6]]];
+const PX=([lo,la])=>[((lo-129)*22).toFixed(1),((45.9-la)*23.5).toFixed(1)];
+function mapPool(){
+  const hi = mapSpan==="week"?addDays(TODAY,6):mapSpan==="month"?addDays(TODAY,30):"9999-12-31";
+  return pool().filter(e=>e.d>=TODAY&&e.d<=hi);
+}
+// 地図の拡大率（1〜4.6倍の間をなめらかに変える）
+let mapS=1, mapAnim=0, mapRaf=0, mapPend=null;
+function setMapScale(s, cx, cy){
+  s=Math.max(MAP_Z[0],Math.min(MAP_Z[MAP_Z.length-1],s)); const sc=document.getElementById("mscroll"); if(!sc){ mapS=s; return; }
+  const px=(cx??sc.clientWidth/2), py=(cy??sc.clientHeight/2);
+  const fx=(sc.scrollLeft+px)/mapS, fy=(sc.scrollTop+py)/mapS;   // 拡大の中心を保つ
+  mapS=s; sc.style.setProperty("--mz",s); scaleMarks();
+  sc.scrollLeft=fx*s-px; sc.scrollTop=fy*s-py; mapScroll=[sc.scrollLeft,sc.scrollTop];
+  mapZ=MAP_Z.reduce((b,v,i)=>Math.abs(v-s)<Math.abs(MAP_Z[b]-s)?i:b,0);
+}
+// 指の動きに合わせて、画面の書き換えは1コマに1回だけ
+function queueMapScale(s,cx,cy){ mapPend=[s,cx,cy]; if(!mapRaf) mapRaf=requestAnimationFrame(()=>{ mapRaf=0; const p=mapPend; mapPend=null; if(p) setMapScale(p[0],p[1],p[2]); }); }
+// ボタンのときは0.25秒かけてなめらかに
+function animateMapScale(to, cx, cy){
+  cancelAnimationFrame(mapAnim); const from=mapS, t0=performance.now(), D=250;
+  const step=now=>{ const t=Math.min(1,(now-t0)/D), e=1-Math.pow(1-t,3); setMapScale(from+(to-from)*e,cx,cy); if(t<1) mapAnim=requestAnimationFrame(step); };
+  mapAnim=requestAnimationFrame(step);
+}
+function zoomMap(z, cx, cy){
+  // z: 0=元の大きさ、それ以外は今の大きさから1段階ずつ
+  let to;
+  if(z===0) to=MAP_Z[0];
+  else if(z>mapZ||z===mapZ+1){ to=MAP_Z.find(v=>v>mapS+0.01)??MAP_Z[MAP_Z.length-1]; }
+  else { to=[...MAP_Z].reverse().find(v=>v<mapS-0.01)??MAP_Z[0]; }
+  animateMapScale(to,cx,cy);
+}
+// 拡大しても丸と文字は大きくしない（重なっていた都市が離れて見えるように）
+function scaleMarks(){
+  const k=1/Math.sqrt(mapS);
+  document.querySelectorAll("#mscroll g.mdot").forEach(g=>{
+    const x=+g.dataset.x, y=+g.dataset.y, r=(+g.dataset.r)*k;
+    const c=g.querySelector("circle"), n=g.querySelector("text.n"), l=g.querySelector("text.l");
+    c.setAttribute("r",r.toFixed(1)); c.setAttribute("stroke-width",(2*k).toFixed(2));
+    n.style.fontSize=(10*k).toFixed(1)+"px"; n.setAttribute("y",(y+4*k).toFixed(1));
+    l.style.fontSize=(11*k).toFixed(1)+"px"; l.style.strokeWidth=(3*k).toFixed(2)+"px"; l.setAttribute("x",(x+r+3*k).toFixed(1)); l.setAttribute("y",(y+4*k).toFixed(1));
+  });
+}
+// 2本指で地図だけを拡大・縮小する（ページ全体は拡大しない）
+// iPhoneのSafariは、指を置いた瞬間（touchstart）と、ジェスチャー（gesturestart/gesturechange）を
+// 止めないとページごと拡大するので、地図の上で始まった2本指の操作はすべて止めて、地図だけを拡大する
+(function(){
+  // 地図の上の指の操作は、ブラウザに任せずすべてここで処理する（iPhoneがページごと拡大しないように）
+  // 1本指：地図を動かす（離したあとも少しすべる）／2本指：地図だけ拡大・縮小（指に合わせて連続で）
+  let d0=0, s0=1, inMap=false, pan=null, vx=0, vy=0, lt=0, glide=0;
+  const onMap=t=>!!(t&&t.closest&&t.closest("#mscroll"));
+  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const moveBy=(sc,dx,dy)=>{ const t0=sc.scrollTop; sc.scrollLeft+=dx; sc.scrollTop+=dy; const rest=dy-(sc.scrollTop-t0); if(Math.abs(rest)>0.5) window.scrollBy(0,rest); mapScroll=[sc.scrollLeft,sc.scrollTop]; };
+  document.addEventListener("touchstart",e=>{
+    if(![...e.touches].some(t=>onMap(t.target))) return;
+    inMap=true; cancelAnimationFrame(glide); cancelAnimationFrame(mapAnim);
+    if(e.touches.length>=2){ e.preventDefault(); d0=dist(e.touches); s0=mapS; pan=null; }
+    else { pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; vx=vy=0; lt=performance.now(); }
+  },{passive:false});
+  document.addEventListener("touchmove",e=>{
+    if(!inMap) return;
+    e.preventDefault();
+    const sc=document.getElementById("mscroll"); if(!sc) return;
+    if(e.touches.length===1&&pan){
+      const x=e.touches[0].clientX, y=e.touches[0].clientY, dx=pan.x-x, dy=pan.y-y, now=performance.now(), dt=Math.max(1,now-lt);
+      pan={x,y}; lt=now; vx=0.8*(dx/dt)+0.2*vx; vy=0.8*(dy/dt)+0.2*vy;
+      moveBy(sc,dx,dy); return;
+    }
+    if(e.touches.length!==2||!d0) return;
+    const r=sc.getBoundingClientRect(), cx=(e.touches[0].clientX+e.touches[1].clientX)/2-r.left, cy=(e.touches[0].clientY+e.touches[1].clientY)/2-r.top;
+    queueMapScale(s0*dist(e.touches)/d0,cx,cy);
+  },{passive:false});
+  const end=e=>{
+    if(e.touches.length===0){
+      const sc=document.getElementById("mscroll");
+      if(inMap&&pan&&sc&&performance.now()-lt<80&&Math.hypot(vx,vy)>0.15){  // 指を離したあと、すこしすべらせる
+        let px=vx*16, py=vy*16;
+        const step=()=>{ px*=0.92; py*=0.92; moveBy(sc,px,py); if(Math.hypot(px,py)>0.5) glide=requestAnimationFrame(step); };
+        glide=requestAnimationFrame(step);
+      }
+      inMap=false; d0=0; pan=null;
+    } else if(e.touches.length===1&&inMap){ d0=0; pan={x:e.touches[0].clientX,y:e.touches[0].clientY}; vx=vy=0; lt=performance.now(); }
+  };
+  document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
+  ["gesturestart","gesturechange","gestureend"].forEach(n=>document.addEventListener(n,e=>{ if(inMap||onMap(e.target)) e.preventDefault(); },{passive:false}));
+  // 地図の上でのダブルタップ拡大も止める
+  let lastTap=0; document.addEventListener("touchend",e=>{ if(!onMap(e.target)) return; const n=Date.now(); if(n-lastTap<320) e.preventDefault(); lastTap=n; },{passive:false});
+})();
+// 都市の予定を、日にちを選んで1日ずつ見る
+let mapDay="";
+function cityDays(list){
+  const days=[...new Set(list.map(e=>e.d))].sort();
+  if(!days.includes(mapDay)) mapDay=days[0]||"";
+  const cnt=d=>list.filter(e=>e.d===d).length;
+  const name=mapCity==="不明"?"会場未定・不明":mapCity;
+  return `<div class="daylist" id="citylist"><h3>${name}の予定（${days.length}日・${list.length}件）</h3>
+    <div class="mdays">${days.map(d=>`<button type="button" class="chip ${d===mapDay?'on':''}" data-md="${d}">${md(d)}(${WD[dow(d)]})<b>${cnt(d)}</b></button>`).join("")}</div>
+    ${mapDay?dayBlocks(list.filter(e=>e.d===mapDay)):""}</div>`;
+}
+function renderMap(){
+  const evs=mapPool(); const by={};
+  evs.forEach(e=>{ const c=e.c||"不明"; (by[c]=by[c]||[]).push(e); });
+  const land=LAND.map(poly=>`<polygon class="land" points="${poly.map(p=>PX(p).join(",")).join(" ")}"/>`).join("");
+  const dots=Object.keys(CITY_POS).filter(c=>c!=="那覇").sort((a,b)=>(by[b]||[]).length-(by[a]||[]).length).map(c=>{ const n=(by[c]||[]).length; if(!n) return "";
+    const [x,y]=PX(CITY_POS[c]); const r=Math.min(18,7+Math.sqrt(n)*2.2);
+    return `<g class="mdot" data-city="${c}" data-x="${x}" data-y="${y}" data-r="${r}"><circle cx="${x}" cy="${y}" r="${r}" fill="${c===mapCity?'#9b3cf0':'#ff2aa0'}" fill-opacity=".85" stroke="#fff" stroke-width="2"/><text class="n" x="${x}" y="${(+y+4)}" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${n}</text><text class="l" x="${(+x+r+3)}" y="${(+y+4)}">${c}</text></g>`; }).join("");
+  const naha=(by["那覇"]||[]).length;
+  const inset=`<rect x="8" y="10" width="86" height="40" rx="8" fill="#fff" stroke="#b8c7d9"/><text x="14" y="26" style="font-size:10px">沖縄</text>${naha?`<g class="mdot" data-city="那覇"><circle cx="60" cy="35" r="9" fill="${mapCity==='那覇'?'#9b3cf0':'#ff2aa0'}" stroke="#fff" stroke-width="2"/><text x="60" y="39" text-anchor="middle" style="fill:#fff;stroke:none;font-size:10px">${naha}</text></g>`:""}`;
+  const order=[...Object.keys(CITY_POS),"オンライン","不明"].filter(c=>by[c]);
+  const list=mapCity?(by[mapCity]||[]):[];
+  return `<div class="span">${[["week","1週間"],["month","1か月"],["all","すべて"]].map(([k,l])=>`<button type="button" class="chip ${mapSpan===k?'on':''}" data-ms="${k}">${l}</button>`).join("")}</div>
+   <div class="jmap"><div class="mzoom"><button type="button" data-mz="1" aria-label="地図を拡大">＋</button><button type="button" data-mz="-1" aria-label="地図を縮小">−</button><button type="button" class="rs" data-mz="0" aria-label="地図を元の大きさに">元に</button></div>
+   <div class="mscroll" id="mscroll" style="--mz:${mapS}"><svg viewBox="0 0 380 350" role="img" aria-label="日本地図（都市ごとの予定の数）">${land}${dots}${inset}</svg></div></div>
+   <p class="note" style="margin:0 0 6px">丸の数字はその都市の予定の数。丸か下のボタンをタップすると一覧が出ます。</p>
+   <div class="cities">${order.map(c=>`<button type="button" class="${c===mapCity?'on':''}" data-city="${c}">${c==="不明"?"会場未定・不明":c}<b>${by[c].length}</b></button>`).join("")||'<span class="note">この期間の予定はありません</span>'}</div>
+   ${mapCity?cityDays(list):""}`;
+}
+
+/* ---------- 予定の名前が変わったとき（未確定→詳細）に、行く予定・注目の印を引き継ぐ ---------- */
+function migrateKeys(){
+  const alias={}; DATA.events.forEach(e=>(e.up||[]).forEach(u=>alias[`${e.g}|${e.d}|${u.from}`]=key(e)));
+  let changed=false;
+  [going,watch].forEach(set=>[...set].forEach(k=>{ if(alias[k]&&!set.has(alias[k])){ set.delete(k); set.add(alias[k]); changed=true; } }));
+  if(changed) save();
+}
+
+/* ---------- 起動時の大きなお知らせ（推し・行く予定・注目） ---------- */
+let popShown=false;
+function showPop(force){
+  if(popShown&&!force) return;
+  const items=inboxItems().filter(x=>x.mine&&!readIds.has(x.id));
+  if(!items.length) return;
+  popShown=true;
+  const pop=document.getElementById("pop");
+  pop.innerHTML=`<button type="button" class="x" data-a="popclose" aria-label="閉じる">×</button><h2>推しのお知らせ</h2><p class="sub">${items.length}件の新しいお知らせがあります</p>
+    ${items.map(x=>`<button type="button" class="ib" data-i="${x.i}" data-rid="${esc(x.id)}" data-pop="1" style="width:100%;text-align:left;border:0"><span class="ic">${x.ic}</span><span>${esc(x.t)}<small>${esc(x.sub)}</small></span></button>`).join("")}`;
+  pop.style.display="block"; document.getElementById("popbg").style.display="block";
+}
+function closePop(markRead){
+  if(markRead){ inboxItems().filter(x=>x.mine).forEach(x=>readIds.add(x.id)); saveRead(); updateDot(); }
+  document.getElementById("pop").style.display="none"; document.getElementById("popbg").style.display="none";
+}
+
+/* ---------- 引き継ぎコード（データが消えたときに戻す） ---------- */
+function backupCode(){
+  const st={o:[...oshi],g:[...going],w:[...watch],p:[...pick],n:notify,z:zi};
+  return "LYT1."+btoa(unescape(encodeURIComponent(JSON.stringify(st))));
+}
+function restoreCode(code){
+  const m=String(code||"").trim().match(/^LYT1\.([A-Za-z0-9+/=]+)$/); if(!m) return false;
+  try{ const st=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    applyState({oshi:st.o,going:st.g,watch:st.w,pick:st.p,notify:st.n,zoom:st.z}); migrateKeys(); save(); queueCloud(); return true; }catch(e){ return false; }
+}
+
+// ボタンは1か所でまとめて受け取る（どの画面でも確実に反応するように）
+document.addEventListener("click", ev=>{
+  const dot=ev.target.closest&&ev.target.closest("g.mdot"); if(dot&&dot.tagName&&dot.tagName.toLowerCase()==="g"){ mapDay=""; mapCity=dot.dataset.city===mapCity?"":dot.dataset.city; renderMain(); document.getElementById("citylist")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
+  const b=ev.target.closest("button"); if(!b){ if(ev.target.id==="bg") closeSheet(); if(ev.target.id==="popbg") closePop(false); return; }
+  if(b.dataset.a==="popclose"){ closePop(true); return; }
+  if(b.dataset.pop){ readIds.add(b.dataset.rid); saveRead(); updateDot(); closePop(false); openSheet(DATA.events[+b.dataset.i]); return; }
+  if(b.dataset.mz!==undefined){ zoomMap(b.dataset.mz==="0"?0:mapZ+Number(b.dataset.mz)); return; }
+  if(b.dataset.md){ mapDay=b.dataset.md; renderMain(); const el=document.querySelector(`[data-md="${mapDay}"]`); el&&el.scrollIntoView({block:"nearest",inline:"center"}); return; }
+  if(b.dataset.ms){ mapSpan=b.dataset.ms; renderMain(); return; }
+  if(b.dataset.city){ mapDay=""; mapCity=b.dataset.city===mapCity?"":b.dataset.city; renderMain(); document.getElementById("citylist")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
+  if(b.dataset.gd){ selGo=b.dataset.gd; renderMy(); return; }
+  if(b.dataset.gmv){ let m=curGo.m+Number(b.dataset.gmv), y=curGo.y; if(m<1){m=12;y--;} if(m>12){m=1;y++;} curGo={y,m}; const t=parse(TODAY); selGo=(y===t.y&&m===t.m)?TODAY:fmt(y,m,1); renderMy(); return; }
+  if(b.dataset.a==="bkcopy"){ const c=backupCode(); const box=document.getElementById("bkout"); if(box){ box.value=c; box.style.display="block"; }
+    try{ navigator.clipboard.writeText(c).then(()=>toast("引き継ぎコードをコピーしました。メモ帳などに保存してください"),()=>toast("下に表示したコードを長押しでコピーしてください")); }catch(e){ toast("下に表示したコードを長押しでコピーしてください"); } return; }
+  if(b.dataset.a==="bkrestore"){ const v=document.getElementById("bkin")?.value; if(restoreCode(v)){ toast("データを戻しました"); renderSettings(); updateDot(); } else toast("コードが読み取れませんでした。もう一度貼り付けてください"); return; }
+  if(b.dataset.v){ view=b.dataset.v; mapCity=""; sel=TODAY; cur=(()=>{const t=parse(TODAY);return {y:t.y,m:t.m};})(); document.querySelectorAll("#seg button").forEach(x=>x.classList.toggle("on",x===b)); render(); window.scrollTo(0,0); return; }
+  if(b.dataset.f==="pick"){ openPicker(); return; }
+  if(b.dataset.f){ fmode=b.dataset.f; render(); return; }
+  if(b.dataset.pg){ const g=b.dataset.pg; pick.has(g)?pick.delete(g):pick.add(g); try{ LS.setItem("pick",JSON.stringify([...pick])); }catch(e){} queueCloud(); openPicker(); return; }
+  if(b.dataset.a==="pickclear"){ pick.clear(); try{ LS.setItem("pick","[]"); }catch(e){} queueCloud(); openPicker(); return; }
+  if(b.dataset.a==="pickok"){ fmode=pick.size?"pick":"all"; closeSheet(); render(); return; }
+  if(b.dataset.z){ zi=Math.min(ZOOMS.length-1,Math.max(0,zi+Number(b.dataset.z))); try{ LS.setItem("zoom",zi); }catch(e){} queueCloud(); renderMain(); return; }
+  if(b.dataset.mv){ let m=cur.m+Number(b.dataset.mv), y=cur.y; if(m<1){m=12;y--;} if(m>12){m=1;y++;} cur={y,m};
+    const t=parse(TODAY); sel=(y===t.y&&m===t.m)?TODAY:fmt(y,m,1); renderMain(); return; }
+  if(b.dataset.d){ sel=b.dataset.d; renderMain(); document.querySelector(".daylist")?.scrollIntoView({behavior:"smooth",block:"start"}); return; }
+  if(b.dataset.a==="go"||b.dataset.a==="watch"){ const e=DATA.events[+b.dataset.i]; const set=b.dataset.a==="go"?going:watch; const k=key(e);
+    set.has(k)?set.delete(k):set.add(k); save(); updateDot(); openSheet(e); if(tab==="list") renderMain(); else renderMy();
+    toast(b.dataset.a==="go"?(going.has(k)?"行く予定に入れました":"行く予定から外しました"):(watch.has(k)?"注目に入れました。申込情報が出たら通知します（アプリ版）":"注目を外しました")); return; }
+  if(b.dataset.a==="inbox"){ openInbox(); return; }
+  if(b.dataset.a==="readall"){ inboxItems().forEach(x=>readIds.add(x.id)); saveRead(); openInbox(); updateDot(); return; }
+  if(b.dataset.rid){ readIds.add(b.dataset.rid); saveRead(); updateDot(); }
+  if(b.dataset.i){ openSheet(DATA.events[+b.dataset.i]); return; }
+  if(b.dataset.g){ const g=b.dataset.g; oshi.has(g)?oshi.delete(g):oshi.add(g); save(); renderSettings(); updateDot(); return; }
+  if(b.dataset.n){ notify[b.dataset.n]=!notify[b.dataset.n]; save(); renderSettings(); return; }
+  if(b.dataset.tab){ tab=b.dataset.tab; document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x===b)); render(); window.scrollTo(0,0); return; }
+  if(b.dataset.a==="cal"){ toast("アプリ版で動きます（試作品では追加されません）"); return; }
+});
+
+/* 選んだ内容をClaudeのアカウントにも保存する（ログイン中で保存できる人だけ。できなければこの端末だけに保存） */
+var cloudRef=null, cloudBusy=false, cloudAgain=false, cloudTimer=null;
+function cloudState(){ return {oshi:[...oshi], notify:Object.assign({},notify), going:[...going], watch:[...watch], pick:[...pick], zoom:zi, read:[...readIds].slice(-500)}; }
+async function pushCloud(){
+  if(!cloudRef) return;
+  if(cloudBusy){ cloudAgain=true; return; }
+  cloudBusy=true;
+  try{ await cloudRef.set(cloudState()); }
+  catch(e){ if(e&&(e.code==="invalid_argument"||e.code==="revoked"||e.code==="not_granted")) cloudRef=null; }
+  cloudBusy=false;
+  if(cloudAgain){ cloudAgain=false; pushCloud(); }
+}
+function queueCloud(){ if(!cloudRef) return; clearTimeout(cloudTimer); cloudTimer=setTimeout(pushCloud,700); }
+function applyState(d){
+  if(!d||typeof d!=="object") return;
+  const fill=(set,arr)=>{ if(Array.isArray(arr)){ set.clear(); arr.forEach(x=>typeof x==="string"&&set.add(x)); } };
+  fill(oshi,d.oshi); fill(going,d.going); fill(watch,d.watch); fill(pick,d.pick); fill(readIds,d.read);
+  if(d.notify&&typeof d.notify==="object") Object.keys(notify).forEach(k=>{ if(typeof d.notify[k]==="boolean") notify[k]=d.notify[k]; });
+  if(typeof d.zoom==="number") zi=Math.min(ZOOMS.length-1,Math.max(0,d.zoom|0));
+  try{ LS.setItem("oshi",JSON.stringify([...oshi])); LS.setItem("notify",JSON.stringify(notify));
+       LS.setItem("going",JSON.stringify([...going])); LS.setItem("watch",JSON.stringify([...watch]));
+       LS.setItem("pick",JSON.stringify([...pick])); LS.setItem("zoom",zi); LS.setItem("read",JSON.stringify([...readIds])); }catch(e){}
+}
+(async()=>{
+  try{
+    if(!window.claude||typeof claude.use!=="function") return;
+    const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
+    if(!db||!user) return;
+    const id=await user.id(); if(!id) return;
+    const ref=db.doc("data/users/"+id+"/prefs");
+    const snap=await ref.get();
+    cloudRef=ref;
+    if(snap.exists){ applyState(snap.data()); migrateKeys(); render(); updateDot(); if(!popShown) showPop(false); }
+    else if(oshi.size||going.size||watch.size||pick.size) pushCloud();
+  }catch(e){}
+})();
+/* ===== 新しいデザイン：見た目を作る部分 ===== */
+let dayView=TODAY;  // 「日」で選んでいる日
+const PIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const CLOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const nowMin=()=>{ try{ const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date()).split(":"); return (+p[0])*60+(+p[1]); }catch(e){ return -1; } };
+const toMin=s=>{ const m=/^(\d{1,2}):(\d{2})/.exec(s||""); return m?(+m[1])*60+(+m[2]):null; };
+const span=e=>{ const [s,en]=(e.tm[0]||"").split("-"); return [s||"",en||""]; };
+// 開催中・終了（今日の予定だけ）
+function state(e){ if(e.d!==TODAY) return ""; const [s,en]=span(e).map(toMin); const n=nowMin(); if(s==null||n<0) return "";
+  const end=en!=null?en:s+30; if(n>end) return "done"; if(n>=s) return "live"; return ""; }
+// タイトルから日付や「@会場」の重なりを外す
+function cleanTitle(t){ let s=String(t||"").trim();
+  s=s.replace(/^(20\d\d\s*[.\/\-年]\s*)?\d{1,2}\s*[.\/\-月]\s*\d{1,2}\s*日?\s*(\((?:[日月火水木金土]|Sun|Mon|Tue|Wed|Thu|Fri|Sat)\.?\)|(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day)?\.?|[日月火水木金土]曜?日?)?\s*/,"");
+  if(/^.{3,}[@＠]/.test(s)) s=s.replace(/\s*[@＠][^@＠]*$/,"");
+  s=s.replace(/^『([^』]+)』$/,"$1").replace(/^「([^」]+)」$/,"$1");
+  return s.trim()||String(t||""); }
+const nk=s=>String(s||"").toLowerCase().normalize("NFKC").replace(/[\s~〜\-－_・!！?？。、.,'"『』「」()（）\[\]【】]/g,"");
+// 同じ日の同じ会場・同じイベントを1つにまとめる
+function clusters(evs){
+  const out=[];
+  for(const e of evs){ const vk=nk(e.v), tk=nk(cleanTitle(e.t));
+    let c=out.find(c=>(vk&&c.vk===vk)||(tk.length>=4&&c.tks.has(tk)));
+    if(!c){ c={vk,tks:new Set(),evs:[]}; out.push(c); }
+    c.evs.push(e); if(tk) c.tks.add(tk); if(!c.vk&&vk) c.vk=vk; }
+  const st=e=>toMin(span(e)[0])??9999;
+  out.forEach(c=>c.evs.sort((a,b)=>st(a)-st(b)));
+  return out.sort((a,b)=>st(a.evs[0])-st(b.evs[0]));
+}
+function clusterTitle(c){ const cnt={}; c.evs.forEach(e=>{ const t=cleanTitle(e.t); cnt[t]=(cnt[t]||0)+1; });
+  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.length-b.length)[0]; }
+function marks(e){ return `${e.u?'<span class="tent">未確定</span>':''}${going.has(key(e))?'<span class="mk go">✓ 行く</span>':''}${watch.has(key(e))?'<span class="mk wt">★ 注目</span>':''}${e.k.length?'<span class="mk tk">🎫 申込</span>':''}`; }
+const gpill=g=>`<span class="gp" style="--c:${color(g)}">${esc(g)}</span>`;
+function evCard(e){
+  const [s,en]=span(e), st=state(e);
+  return `<button type="button" class="ev ${st}" data-i="${DATA.events.indexOf(e)}">
+    <div class="tm ${s?'':'no'}">${s?esc(s):"時間<br>未定"}${en?`<small>〜${esc(en)}</small>`:""}</div>
+    <div class="info"><div>${gpill(e.g)}${st==="live"?'<span class="now">開催中</span>':''}${marks(e)}</div><div class="t">${esc(cleanTitle(e.t))}</div>${e.v||e.c?`<div class="v">${PIN}<span>${esc(e.v||"会場未定")}</span>${e.c&&e.c!=="不明"&&!(e.v||"").includes(e.c)?`<span class="city">${esc(e.c)}</span>`:""}</div>`:""}${(e.up||[]).length?`<div class="upd">📝 「${esc(e.up[e.up.length-1].from)}」の詳しい内容が出ました</div>`:""}</div></button>`;
+}
+function clusterCard(c){
+  const gs=[...new Set(c.evs.map(e=>e.g))];
+  if(gs.length<2) return c.evs.map(evCard).join("");
+  const s=span(c.evs[0])[0]; const ends=c.evs.map(e=>span(e)[1]||span(e)[0]).filter(Boolean).sort(); const en=ends[ends.length-1]||"";
+  const v=c.evs.find(e=>e.v)?.v||""; const city=c.evs.find(e=>e.c&&e.c!=="不明")?.c||"";
+  const alldone=c.evs.every(e=>state(e)==="done"); const live=c.evs.some(e=>state(e)==="live");
+  const row=e=>{ const [a,b]=span(e); const st=state(e);
+    return `<button type="button" class="ttr ${st} ${going.has(key(e))?'mine':''}" data-i="${DATA.events.indexOf(e)}"><span class="tm2">${a?esc(a):"未定"}${b?`<small>〜${esc(b)}</small>`:""}</span>${gpill(e.g)}<span class="mks">${st==="live"?'<span class="now">出演中</span>':''}${marks(e)}</span></button>`; };
+  const SHOW=5; const head=c.evs.slice(0,SHOW).map(row).join(""), rest=c.evs.slice(SHOW);
+  return `<div class="evc ${alldone?'done':''}"><div class="evh"><div class="evk">${gs.length}組が出演${live?' <span class="now">開催中</span>':''}</div><div class="evt">${esc(clusterTitle(c))}</div>
+    <div class="evm">${s?`<span>${CLOCK}${esc(s)}${en&&en!==s?`〜${esc(en)}`:""}</span>`:""}${v?`<span>${PIN}${esc(v)}</span>`:""}${city&&!v.includes(city)?`<span class="city">${esc(city)}</span>`:""}</div></div>
+    <div class="tt">${head}${rest.length?`<details><summary>ほか${rest.length}組を見る<span class="chev">▾</span></summary>${rest.map(row).join("")}</details>`:""}</div></div>`;
+}
+function emptyMsg(){ return `<div class="empty">${fmode==="oshi"&&!oshi.size?"マイページから推しグループを選んでください":fmode==="pick"&&!pick.size?"「グループを選ぶ」から見たいグループを選んでください":"この日の予定はありません"}</div>`; }
+function dayBlocks(evs, sticky=true){
+  if(!evs.length) return emptyMsg();
+  const by={}; evs.forEach(e=>(by[e.d]=by[e.d]||[]).push(e));
+  return Object.keys(by).sort().map(d=>{ const cs=clusters(by[d]);
+    return `<section class="day"><div class="dayh"><b>${md(d)}(${WD[dow(d)]})</b>${d===TODAY?'<span class="badge">今日</span>':''}<span class="dsum">${cs.length}公演・${new Set(by[d].map(e=>e.g)).size}組</span></div>${cs.map(clusterCard).join("")}</section>`; }).join("");
+}
+function dateStrip(){
+  let h=""; for(let i=0;i<21;i++){ const d=addDays(TODAY,i); const n=new Set(between(d,d).map(e=>e.g)).size; const w=dow(d);
+    h+=`<button type="button" class="sd ${d===dayView?'on':''} ${d===TODAY?'tdy':''} ${w===0?'sun':w===6?'sat':''} ${n?'':'none'}" data-sd="${d}"><small>${i===0?"今日":i===1?"明日":WD[w]}</small><b>${parse(d).d}</b><i>${n?n+"組":""}</i></button>`; }
+  return `<div class="strip" id="strip">${h}</div>`;
+}
+const _renderMain=renderMain;
+renderMain=function(){
+  const main=document.getElementById("main");
+  if(view==="today"){ main.innerHTML=dateStrip()+dayBlocks(between(dayView,dayView));
+    main.innerHTML += `<p class="note">各グループの公式カレンダー・公式Xの情報をもとに毎日自動で更新します。<br>誤りや漏れがある場合があります。正確な情報は各公式をご確認ください。<br>予定のデータ: ${DATA.asof} 時点</p>`;
+    const on=document.querySelector(".sd.on"); on&&on.scrollIntoView({block:"nearest",inline:"center"}); }
+  else _renderMain();
+  const h=document.querySelector("header"); h&&document.documentElement.style.setProperty("--hh",h.offsetHeight+"px");
+};
+const _renderMy=renderMy;
+renderMy=function(){
+  const up=e=>e.d>=TODAY;
+  const gAll=DATA.events.filter(e=>going.has(key(e)));
+  const next=gAll.filter(up).sort((a,b)=>(a.d+(span(a)[0]||"99")).localeCompare(b.d+(span(b)[0]||"99")))[0];
+  const w=DATA.events.filter(e=>watch.has(key(e))&&up(e));
+  const gSel=gAll.filter(e=>e.d===selGo);
+  const days=next?Math.round((Date.UTC(parse(next.d).y,parse(next.d).m-1,parse(next.d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5):0;
+  const hero=next?`<div class="hero"><div class="cd"><b>${days===0?"今日":days}</b><small>${days===0?"":"日後"}</small></div><small>次に行くライブ</small><b>${esc(cleanTitle(next.t))}</b><div class="hm">${md(next.d)}(${WD[dow(next.d)]}) ${esc(span(next)[0]||"時間未定")}・${esc(next.g)}${next.v?`・${esc(next.v)}`:""}</div></div>`
+   :`<div class="emptyc"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div><b>まだ行く予定がありません</b><p>予定をタップして「このライブに行く」を押すと、<br>ここにカウントダウンとカレンダーが出ます</p><button type="button" class="btn" data-tab="list">予定を見に行く</button></div>`;
+  document.getElementById("my").innerHTML = hero +
+    `<h3>行く予定のカレンダー</h3><div class="${gAll.length?'':'compact'}">${monthCal(curGo.y,curGo.m,true,gAll,"go")}</div>
+     ${gAll.length?`<div class="daylist"><h3>${md(selGo)}(${WD[dow(selGo)]})に行く予定</h3>${gSel.length?gSel.map(evCard).join(""):'<div class="empty small">この日に行く予定はありません</div>'}</div>`:""}
+     <h3>★ 注目しているライブ <span class="cnt">${w.length}</span></h3>${w.length?w.map(evCard).join(""):'<div class="empty small">予定をタップして「注目する」を押すと、ここに並びます。申込の情報が出たらお知らせします</div>'}`;
+};
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-sd]"); if(!b) return;
+  ev.stopImmediatePropagation(); dayView=b.dataset.sd; renderMain(); }, true);
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-v]"); if(b&&b.dataset.v==="today") dayView=TODAY; }, true);
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest(".emptyc button[data-tab]"); if(!b) return;
+  ev.stopImmediatePropagation(); tab="list"; document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="list")); render(); window.scrollTo(0,0); }, true);
+// 月のカレンダー：ふだんは「色の点＋組数」ですっきり。＋で拡大すると名前を出す
+function monthCal(y,m,nav,evsIn,kind){
+  const first=fmt(y,m,1); const start=dow(first);
+  const days=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const go=kind==="go"; const selD=go?selGo:sel; const names=true;
+  const evs=evsIn?evsIn.filter(e=>e.d>=fmt(y,m,1)&&e.d<=fmt(y,m,days)):between(fmt(y,m,1),fmt(y,m,days));
+  const by={}; evs.forEach(e=>{ (by[e.d]=by[e.d]||[]); if(!by[e.d].some(x=>x.g===e.g)) by[e.d].push(e); });
+  // 推しグループを先に、次に行く予定・注目、そのあとは時間の順
+  const rank=e=>(oshi.has(e.g)?0:4)+(going.has(key(e))?0:2)+(watch.has(key(e))?0:1);
+  Object.values(by).forEach(l=>l.sort((a,b)=>rank(a)-rank(b)));
+  let cells="";
+  for(let i=0;i<start;i++) cells+=`<div class="cell blank"></div>`;
+  for(let d=1; d<=days; d++){
+    const ds=fmt(y,m,d); const list=by[ds]||[]; const w=dow(ds);
+    let inner;
+    if(names){ inner=list.slice(0,3).map(e=>`<span class="lab ${e.u?'u':''}" style="background:${color(e.g)}">${oshi.has(e.g)?"♥":""}${going.has(key(e))?"✓":""}${esc(short(e.g))}</span>`).join("")+(list.length>3?`<span class="more">+${list.length-3}</span>`:""); }
+    else { inner=list.length?`<span class="dots">${list.slice(0,6).map(e=>`<i style="background:${color(e.g)}"></i>`).join("")}</span><span class="cnum">${list.length}組</span>`:""; }
+    cells+=`<button type="button" class="cell ${names?'':'dotmode'} ${ds===TODAY?'today':''} ${ds<TODAY?'past':''} ${ds===selD?'sel':''} ${w===0?'sun':w===6?'sat':''}" ${go?'data-gd':'data-d'}="${ds}"><span class="num">${d}</span>${inner}</button>`;
+  }
+  const gs=[...new Set(evs.map(e=>e.g))];
+  return `<div class="month"><div class="mh">${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="-1" aria-label="前の月">‹</button>`:''}<div class="mt"><b>${y}年${m}月</b><span>${evs.length}件・${gs.length}グループ</span></div>${nav?`<button type="button" class="mv" ${go?'data-gmv':'data-mv'}="1" aria-label="次の月">›</button>`:''}</div>
+    ${nav&&!go?`<div class="zm">表示の大きさ <button type="button" data-z="-1" aria-label="小さく">－</button><button type="button" data-z="1" aria-label="大きく">＋</button></div>`:""}
+    <div class="calwrap" style="--z:${ZOOMS[zi]}"><div class="wk">${WD.map(w=>`<div>${w}</div>`).join("")}</div><div class="grid">${cells}</div></div>
+    ${names&&!go?`<div class="legend">${gs.map(g=>`<span style="background:${color(g)}">${esc(short(g))}＝${esc(g)}</span>`).join("")}</div>`:""}</div>`;
+}
+const _render=render;
+render=function(){ _render(); document.querySelector("header").classList.toggle("nolist",tab!=="list"); };
+
+/* ===== ライブの記録（チェキの枚数・メモ・写真） ===== */
+// 文字の記録はこの端末のブラウザ（memo）に、写真は容量の大きい別の保存場所（IndexedDB）に入れる
+let memos={}; try{ memos=JSON.parse(LS.getItem("memo")||"{}"); }catch(e){}
+const saveMemos=()=>{ try{ LS.setItem("memo",JSON.stringify(memos)); }catch(e){ toast("保存できませんでした（端末の空きが足りない可能性があります）"); } };
+const memoOf=k=>memos[k];
+const hasMemo=k=>{ const m=memos[k]; return !!(m&&(m.c>0||(m.m||"").trim()||m.p>0)); };
+function memoEnsure(k,e){ if(!memos[k]) memos[k]={d:e.d,g:e.g,t:e.t,v:e.v||"",c:0,m:"",p:0}; return memos[k]; }
+function memoClean(k){ const m=memos[k]; if(m&&!m.c&&!(m.m||"").trim()&&!m.p) delete memos[k]; }
+// 予定の名前が変わったとき（未確定→詳細）も記録を引き継ぐ
+(function(){ const alias={}; DATA.events.forEach(e=>(e.up||[]).forEach(u=>alias[`${e.g}|${e.d}|${u.from}`]=key(e)));
+  let ch=false; Object.keys(memos).forEach(k=>{ if(alias[k]&&!memos[alias[k]]){ memos[alias[k]]=memos[k]; delete memos[k]; ch=true; } }); if(ch) saveMemos(); })();
+
+const PDB=(()=>{ let p; return ()=>p||(p=new Promise((res,rej)=>{ try{ const r=indexedDB.open("yoteicho",1);
+  r.onupgradeneeded=()=>{ const s=r.result.createObjectStore("photos",{keyPath:"id"}); s.createIndex("k","k"); };
+  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } })); })();
+async function photoList(k){ try{ const db=await PDB(); return await new Promise(res=>{ const out=[]; const rq=db.transaction("photos").objectStore("photos").index("k").openCursor(IDBKeyRange.only(k));
+  rq.onsuccess=()=>{ const c=rq.result; if(c){ out.push(c.value); c.continue(); } else res(out.sort((a,b)=>a.at-b.at)); }; rq.onerror=()=>res(out); }); }catch(e){ return []; } }
+async function photoPut(rec){ const db=await PDB(); await new Promise((res,rej)=>{ const t=db.transaction("photos","readwrite"); t.objectStore("photos").put(rec); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function photoDel(id){ const db=await PDB(); await new Promise(res=>{ const t=db.transaction("photos","readwrite"); t.objectStore("photos").delete(id); t.oncomplete=res; t.onerror=res; }); }
+// 写真は長い辺1280pxまで小さくしてから保存する（端末の容量を使いすぎないように）
+function shrink(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image();
+  im.onload=()=>{ const s=Math.min(1,1280/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob(b=>b?res(b):rej(new Error("画像を読めませんでした")),"image/jpeg",0.82); };
+  im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("画像を読めませんでした")); }; im.src=u; }); }
+
+let memoKey="", memoEv=null, memoTimer=0, photoUrls=[];
+function memoHtml(k){
+  const m=memoOf(k)||{c:0,m:""};
+  return `<div class="memo" id="memo"><div class="memoh">📝 ライブの記録 <small>この端末にだけ保存</small></div>
+    <div class="chk"><span>撮ったチェキ</span><div class="ctr"><button type="button" data-mc="-1" aria-label="1枚減らす">−</button><b id="mcnt">${m.c||0}</b><span>枚</span><button type="button" data-mc="1" aria-label="1枚増やす">＋</button></div></div>
+    <label class="mlab" for="mtext">話したこと・メモ</label>
+    <textarea id="mtext" rows="4" autocomplete="off" autocorrect="on" placeholder="例：新曲の話をした、髪型をほめてもらった">${esc(m.m||"")}</textarea>
+    <div class="phs" id="phs"></div>
+    <label class="addph"><input type="file" id="phin" accept="image/*" multiple hidden>＋ 写真を追加（チェキの写真など）</label></div>`;
+}
+async function drawPhotos(){
+  const box=document.getElementById("phs"); if(!box) return;
+  photoUrls.forEach(u=>URL.revokeObjectURL(u)); photoUrls=[];
+  const list=await photoList(memoKey);
+  box.innerHTML=list.map(p=>{ const u=URL.createObjectURL(p.blob); photoUrls.push(u);
+    return `<div class="ph"><img src="${u}" alt="記録した写真" data-view="${u}"><button type="button" class="phx" data-pdel="${esc(p.id)}" aria-label="この写真を消す">×</button></div>`; }).join("");
+  const m=memoOf(memoKey); if(m&&m.p!==list.length){ m.p=list.length; memoClean(memoKey); saveMemos(); }
+}
+function attachMemo(e,k){
+  memoKey=k; memoEv=e;
+  const sh=document.getElementById("sheet"); if(!sh) return;
+  sh.insertAdjacentHTML("beforeend", memoHtml(k));
+  drawPhotos();
+}
+// 予定の詳しい画面の下に「ライブの記録」を付ける
+const _openSheetM=openSheet;
+openSheet=function(e){ _openSheetM(e); attachMemo(e,key(e)); };
+// 一覧から消えた昔の予定は、記録だけの画面で開く
+function openRecord(k){
+  const m=memoOf(k); if(!m) return; const ev=DATA.events.find(x=>key(x)===k); if(ev){ openSheet(ev); return; }
+  const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="g" style="color:${color(m.g)};font-size:13px">${esc(m.g)}</div><h2>${esc(cleanTitle(m.t))}</h2>
+    <div class="row"><span>日付</span><span>${md(m.d)}(${WD[dow(m.d)]})</span></div><div class="row"><span>会場</span><span>${m.v?esc(m.v):"—"}</span></div>`;
+  attachMemo({d:m.d,g:m.g,t:m.t,v:m.v},k);
+  sh.style.display="block"; document.getElementById("bg").style.display="block";
+}
+document.addEventListener("click", async ev=>{
+  const t=ev.target;
+  const mc=t.closest&&t.closest("button[data-mc]");
+  if(mc){ ev.stopImmediatePropagation(); const m=memoEnsure(memoKey,memoEv); m.c=Math.max(0,(m.c||0)+Number(mc.dataset.mc)); m.at=Date.now();
+    document.getElementById("mcnt").textContent=m.c; memoClean(memoKey); saveMemos(); return; }
+  const pd=t.closest&&t.closest("button[data-pdel]");
+  if(pd){ ev.stopImmediatePropagation(); if(!confirm("この写真を消しますか？（元に戻せません）")) return; await photoDel(pd.dataset.pdel); await drawPhotos(); toast("写真を消しました"); return; }
+  const im=t.closest&&t.closest("img[data-view]");
+  if(im){ ev.stopImmediatePropagation(); const v=document.getElementById("phview"); v.innerHTML=`<img src="${im.dataset.view}" alt="記録した写真"><button type="button" class="x" data-a="phclose" aria-label="閉じる">×</button>`; v.style.display="flex"; return; }
+  const rc=t.closest&&t.closest("button[data-rec]");
+  if(rc){ ev.stopImmediatePropagation(); openRecord(rc.dataset.rec); return; }
+  if(t.closest&&(t.closest("[data-a=phclose]")||t.id==="phview")){ ev.stopImmediatePropagation(); document.getElementById("phview").style.display="none"; return; }
+}, true);
+document.addEventListener("input", ev=>{
+  if(ev.target.id!=="mtext") return;
+  clearTimeout(memoTimer); const val=ev.target.value;
+  memoTimer=setTimeout(()=>{ const m=memoEnsure(memoKey,memoEv); m.m=guard(val).slice(0,3000); m.at=Date.now(); memoClean(memoKey); saveMemos(); },400);
+});
+document.addEventListener("change", async ev=>{
+  if(ev.target.id!=="phin") return;
+  const files=[...ev.target.files].slice(0,10); ev.target.value="";
+  if(!files.length) return;
+  toast("写真を保存しています…");
+  let ok=0;
+  for(const f of files){ try{ const b=await shrink(f); await photoPut({id:`${memoKey}|${Date.now()}|${Math.random().toString(36).slice(2,7)}`,k:memoKey,blob:b,at:Date.now()}); ok++; }catch(e){} }
+  const m=memoEnsure(memoKey,memoEv); m.at=Date.now(); await drawPhotos(); saveMemos();
+  toast(ok?`写真を${ok}枚保存しました`:"写真を保存できませんでした");
+});
+// 一覧のカードに📝を出す
+const _marksM=marks;
+marks=function(e){ return _marksM(e)+(hasMemo(key(e))?'<span class="mk mm">📝 記録</span>':''); };
+// マイライブに「ライブの記録」を足す
+function recordsHtml(){
+  const list=Object.entries(memos).filter(([k,m])=>hasMemo(k)).sort((a,b)=>b[1].d.localeCompare(a[1].d));
+  const tc=list.reduce((s,[,m])=>s+(m.c||0),0);
+  return `<h3>📝 ライブの記録 <span class="cnt">${list.length}</span>${tc?`<span class="cnt">チェキ ${tc}枚</span>`:""}</h3>`+
+    (list.length?list.map(([k,m])=>`<button type="button" class="rec" data-rec="${esc(k)}"><span class="rd">${md(m.d)}<small>${WD[dow(m.d)]}</small></span><span class="ri"><span class="gp" style="--c:${color(m.g)}">${esc(m.g)}</span><b>${esc(cleanTitle(m.t))}</b><small>${m.c?`チェキ${m.c}枚`:""}${m.c&&m.p?"・":""}${m.p?`写真${m.p}枚`:""}${(m.m||"").trim()?`${m.c||m.p?"・":""}${esc((m.m||"").trim().slice(0,30))}${(m.m||"").trim().length>30?"…":""}`:""}</small></span></button>`).join("")
+     :'<div class="empty small">予定を開いて、いちばん下の「ライブの記録」にチェキの枚数やメモ・写真を残せます</div>');
+}
+const _renderMyM=renderMy;
+renderMy=function(){ _renderMyM(); document.getElementById("my").insertAdjacentHTML("beforeend",recordsHtml()); };
+// 引き継ぎコードに文字の記録も入れる（写真は入りません）
+const _backupM=backupCode;
+backupCode=function(){ const c=_backupM(); try{ const st=JSON.parse(decodeURIComponent(escape(atob(c.slice(5))))); st.mm=memos; return "LYT1."+btoa(unescape(encodeURIComponent(JSON.stringify(st)))); }catch(e){ return c; } };
+const _restoreM=restoreCode;
+restoreCode=function(code){ const ok=_restoreM(code); if(ok){ try{ const st=JSON.parse(decodeURIComponent(escape(atob(String(code).trim().slice(5))))); if(st.mm){ memos=Object.assign({},st.mm,memos); saveMemos(); } }catch(e){} } return ok; };
+
+migrateKeys();
+render();
+setTimeout(()=>showPop(false),400);
