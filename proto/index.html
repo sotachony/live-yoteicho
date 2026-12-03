@@ -348,10 +348,25 @@ html,body{touch-action:manipulation}button,a,.ev,.ttr,.cell,.sd{touch-action:man
 .recgo{display:flex;align-items:center;gap:12px;width:100%;border:0;background:#fff;border-radius:16px;padding:14px;margin-top:16px;text-align:left;color:var(--ink);box-shadow:0 0 0 1px rgba(20,10,40,.05)}
 .recgo .ri2{font-size:24px}.recgo b{display:block;font-size:15px}.recgo small{font-size:12px;color:var(--sub)}.recgo .ar{margin-left:auto;font-size:22px;color:var(--sub)}
 .phcap{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:13px;font-weight:700;line-height:1.5}
+
+/* チェキ：誰と撮ったか */
+.ckbox{margin-top:10px}.ckh{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;margin-bottom:4px}.ckh b{color:var(--a2)}
+.ckr{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed var(--line)}
+.ckn{font-size:14.5px;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ckn.nn{color:var(--sub);font-weight:700}
+.cks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px;align-items:center}.cks small{flex-basis:100%;font-size:11.5px;color:var(--sub);font-weight:700}
+.cka{display:flex;gap:6px;margin-top:8px}.cka input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:16px;background:#fff}
+.cka button{border:0;border-radius:10px;padding:0 14px;background:var(--a1);color:#fff;font-weight:800;font-size:14px}
+.ckrank{display:flex;flex-direction:column;gap:8px}
+.ckm{display:flex;align-items:center;gap:12px;width:100%;border:0;background:#fff;border-radius:14px;padding:12px;text-align:left;color:var(--ink);box-shadow:0 0 0 1px rgba(20,10,40,.05)}
+.ckm .no{width:26px;height:26px;flex:none;border-radius:50%;background:var(--chip);color:var(--a2);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.ckm .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.ckm .nm b{font-size:16px}.ckm .nm .gp{align-self:flex-start}
+.ckm .ct{text-align:right;font-size:12px;color:var(--sub);font-weight:700}.ckm .ct b{font-size:22px;color:var(--a1);margin-right:2px}.ckm .ct small{display:block;font-size:10.5px;margin-top:2px}
+.rmem{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--chip);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
+.rmem button{border:0;background:#fff;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;color:var(--a2);flex:none}
 </style>
 </head>
 <body>
-<div class="phone"><div class="protobar">試作品：「きろく」タブ・下にスライドで閉じる版です（今のアプリは変わりません）</div>
+<div class="phone"><div class="protobar">試作品：「きろく」タブ・チェキをメンバーごとに記録する版です（今のアプリは変わりません）</div>
 <header>
   <div class="top"><div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><div><h1>ライブ予定帳</h1><small>HEROINES のライブ・イベント</small></div></div><div style="display:flex;gap:4px;align-items:center"><button type="button" class="bell" id="bell" data-a="inbox" aria-label="お知らせ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span class="dot" id="dot"></span></button></div></div>
   
