@@ -139,8 +139,9 @@ function officialLink(e){
   return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
 }
 // チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
+// 新しいタブではなく同じ画面で開く：iPhoneにTicketDiveやTIGETなどのアプリが入っていれば、アプリで開かれやすくなる（入っていなければサイトが開く）
 function ticketLinks(e){
-  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" target="_blank" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
+  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
 }
 function openSheet(e){
   const t=e.tm[0]||""; const sh=document.getElementById("sheet");
