@@ -749,6 +749,153 @@ const _renderMyImp=renderMy;
 renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); const h=importantHtml(); if(!h) return;
   const first=my.firstElementChild; first?first.insertAdjacentHTML("beforebegin",h):my.insertAdjacentHTML("afterbegin",h); };
 
+// 詳しい画面（下から出る画面）を、指で下にスライドして閉じる。上の取っ手（─）をタップしても閉じる
+// いちばん上までスクロールしている状態で下に引くと、画面ごと下がって閉じる（少しだけなら元に戻る）
+(function(){
+  const sh=document.getElementById("sheet"); if(!sh) return;
+  let y0=null, dy=0;
+  const reset=()=>{ sh.style.transition=""; sh.style.transform=""; };
+  sh.addEventListener("touchstart",e=>{
+    if(e.touches.length!==1||sh.scrollTop>0){ y0=null; return; }
+    y0=e.touches[0].clientY; dy=0; sh.style.transition="none";
+  },{passive:true});
+  sh.addEventListener("touchmove",e=>{
+    if(y0===null) return;
+    if(e.touches.length!==1){ y0=null; reset(); return; }
+    dy=e.touches[0].clientY-y0;
+    if(dy<=0||sh.scrollTop>0){ sh.style.transform=""; if(dy<-8){ y0=null; reset(); } return; }
+    e.preventDefault();
+    sh.style.transform=`translate(-50%,${dy}px)`;
+  },{passive:false});
+  const end=()=>{ if(y0===null) return; y0=null; sh.style.transition="transform .2s ease";
+    if(dy>70){ sh.style.transform="translate(-50%,100vh)"; setTimeout(()=>{ closeSheet(); reset(); },190); }
+    else { sh.style.transform=""; setTimeout(reset,210); }
+    dy=0; };
+  sh.addEventListener("touchend",end); sh.addEventListener("touchcancel",end);
+  sh.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest(".grab")) closeSheet(); });
+})();
+
+/* ===== チェキを「誰と撮ったか」で残す ===== */
+// 記録の形：memos[k].ck = {メンバーの名前: 枚数}。合計は c にも入れる（前の記録・引き継ぎコードと合わせるため）
+// 名前を付けずに数えていた前の枚数は「名前なし」として残す（あとで−で減らして、名前を付け直せる）
+const NONAME="名前なし";
+function ckOf(m){ if(!m) return {}; if(m.ck&&typeof m.ck==="object") return Object.assign({},m.ck); return m.c?{[NONAME]:m.c}:{}; }
+function ckSet(m,ck){ Object.keys(ck).forEach(n=>{ if(!(ck[n]>0)) delete ck[n]; }); m.ck=ck; m.c=Object.values(ck).reduce((a,b)=>a+b,0); }
+function ckText(ck){ return Object.entries(ck).sort((a,b)=>(a[0]===NONAME)-(b[0]===NONAME)||b[1]-a[1]).map(([n,v])=>`${n}×${v}`).join("・"); }
+function ckNames(g){ const c={}; Object.values(memos).forEach(m=>{ if(!m||m.g!==g) return; Object.entries(ckOf(m)).forEach(([n,v])=>{ if(n!==NONAME) c[n]=(c[n]||0)+v; }); });
+  return Object.keys(c).sort((a,b)=>c[b]-c[a]); }
+function ckHtml(){ const m=memoOf(memoKey)||{}; const ck=ckOf(m); const names=Object.keys(ck).sort((a,b)=>(a===NONAME)-(b===NONAME)||ck[b]-ck[a]);
+  const sug=ckNames(memoEv?memoEv.g:"").filter(n=>!(n in ck)).slice(0,12);
+  return `<div class="ckbox" id="ckbox"><div class="ckh"><span>撮ったチェキ</span><b>${m.c||0}枚</b></div>
+   ${names.map(n=>`<div class="ckr"><span class="ckn${n===NONAME?" nn":""}">${esc(n)}</span><div class="ctr"><button type="button" data-ck="${esc(n)}" data-d="-1" aria-label="1枚減らす">−</button><b>${ck[n]}</b><span>枚</span><button type="button" data-ck="${esc(n)}" data-d="1" aria-label="1枚増やす">＋</button></div></div>`).join("")}
+   ${sug.length?`<div class="cks"><small>前に撮ったメンバー</small>${sug.map(n=>`<button type="button" class="chip" data-ck="${esc(n)}" data-d="1">＋ ${esc(n)}</button>`).join("")}</div>`:""}
+   <div class="cka"><input type="text" id="ckin" maxlength="20" placeholder="一緒に撮ったメンバーの名前" autocomplete="off" enterkeyhint="done"><button type="button" data-ckadd="1">追加</button></div></div>`; }
+const _memoHtmlCk=memoHtml;
+memoHtml=function(k){ const h=_memoHtmlCk(k); const i=h.indexOf('<div class="chk">'), j=h.indexOf('<label class="mlab"'); return i<0||j<0?h:h.slice(0,i)+ckHtml()+h.slice(j); };
+function ckBump(n,d){ n=guard(String(n||"").trim()).slice(0,20); if(!n){ toast("メンバーの名前を入れてください"); return; }
+  const m=memoEnsure(memoKey,memoEv); const ck=ckOf(m); ck[n]=Math.max(0,(ck[n]||0)+d); ckSet(m,ck); m.at=Date.now(); memoClean(memoKey); saveMemos();
+  const box=document.getElementById("ckbox"); if(box) box.outerHTML=ckHtml(); }
+document.addEventListener("click", ev=>{ const t=ev.target; if(!t.closest) return;
+  const b=t.closest("button[data-ck]"); if(b){ ev.stopImmediatePropagation(); ckBump(b.dataset.ck,Number(b.dataset.d)); return; }
+  if(t.closest("button[data-ckadd]")){ ev.stopImmediatePropagation(); const inp=document.getElementById("ckin"); ckBump(inp&&inp.value,1); return; }
+}, true);
+document.addEventListener("keydown", ev=>{ if(ev.target.id!=="ckin"||ev.key!=="Enter"||ev.isComposing) return; ev.preventDefault(); ckBump(ev.target.value,1); });
+
+/* ===== きろく：行ったライブ・チェキ・写真・会話のメモをまとめて見る ===== */
+// 行く予定にしたライブは、一覧から消えても後で見られるように、日付・グループ・タイトル・会場をこの端末に控えておく
+let gone={}; try{ gone=JSON.parse(LS.getItem("gonelog")||"{}"); }catch(e){}
+function syncGone(){ let ch=false;
+  DATA.events.forEach(e=>{ const k=key(e); if(!going.has(k)) return; const s={d:e.d,g:e.g,t:e.t,v:e.v||"",tm:(e.tm&&e.tm[0])||""};
+    if(JSON.stringify(gone[k])!==JSON.stringify(s)){ gone[k]=s; ch=true; } });
+  if(ch) try{ LS.setItem("gonelog",JSON.stringify(gone)); }catch(e){} }
+function infoOf(k){ const ev=DATA.events.find(x=>key(x)===k); if(ev) return {d:ev.d,g:ev.g,t:ev.t,v:ev.v||""};
+  if(gone[k]) return gone[k]; if(memos[k]) return memos[k];
+  const a=k.split("|"); return {g:a[0]||"",d:a[1]||"",t:a.slice(2).join("|"),v:""}; }
+function recItems(){ const ks=new Set();
+  going.forEach(k=>{ const i=infoOf(k); if(i.d&&i.d<=TODAY) ks.add(k); });
+  Object.keys(memos).forEach(k=>{ if(hasMemo(k)) ks.add(k); });
+  return [...ks].map(k=>{ const i=infoOf(k), m=memos[k]||{}; return {k,d:i.d,g:i.g,t:i.t,v:i.v||"",c:m.c||0,p:m.p||0,m:(m.m||"").trim(),ck:ckOf(m),went:going.has(k)}; })
+    .filter(x=>/^\d{4}-\d\d-\d\d$/.test(x.d)).sort((a,b)=>b.d.localeCompare(a.d)||a.g.localeCompare(b.g)); }
+async function photoAll(){ try{ const db=await PDB(); return await new Promise(res=>{ const rq=db.transaction("photos").objectStore("photos").getAll(); rq.onsuccess=()=>res((rq.result||[]).sort((a,b)=>b.at-a.at)); rq.onerror=()=>res([]); }); }catch(e){ return []; } }
+let recView="live", recG="", recQ="", recMem=null, recUrls=[];
+const recFree=()=>{ recUrls.forEach(u=>URL.revokeObjectURL(u)); recUrls=[]; };
+function renderRec(){
+  const el=document.getElementById("rec"); if(!el) return; syncGone(); recFree();
+  const all=recItems(), items=(recG?all.filter(x=>x.g===recG):all).filter(x=>!recMem||(x.g===recMem.g&&x.ck[recMem.n]>0));
+  const went=all.filter(x=>x.d<=TODAY).length, ch=all.reduce((a,x)=>a+x.c,0), ph=all.reduce((a,x)=>a+x.p,0), mm=all.filter(x=>x.m).length;
+  const groups=[...new Set(all.map(x=>x.g))];
+  let h=`<div class="rstats"><div><b>${went}</b><span>行ったライブ</span></div><div><b>${ch}</b><span>チェキ</span></div><div><b>${ph}</b><span>写真</span></div><div><b>${mm}</b><span>メモ</span></div></div>
+   <div class="rseg">${[["live","ライブ"],["cheki","チェキ"],["photo","写真"],["memo","メモ"]].map(([v,n])=>`<button type="button" data-rv="${v}" class="${recView===v?"on":""}">${n}</button>`).join("")}</div>`;
+  if(groups.length>1) h+=`<div class="rgs"><button type="button" class="chip ${recG?"":"on"}" data-rg="">すべて</button>${groups.map(g=>`<button type="button" class="chip ${recG===g?"on":""}" data-rg="${esc(g)}">${esc(g)}</button>`).join("")}</div>`;
+  if(!all.length){ el.innerHTML=h+`<div class="emptyc"><div class="ei">📝</div><b>まだ記録がありません</b><p>ライブに「行く」を付けておくと、終わったあとここに並びます。<br>予定を開いて、いちばん下の「ライブの記録」にチェキの枚数・会話のメモ・写真を残せます</p></div>`; return; }
+  if(recMem&&recView==="live") h+=`<div class="rmem"><span><b>${esc(recMem.n)}</b>（${esc(recMem.g)}）とチェキを撮ったライブ</span><button type="button" data-rmclear="1">すべて表示</button></div>`;
+  if(recView==="cheki"){
+    const agg={}; items.forEach(x=>Object.entries(x.ck).forEach(([n,v])=>{ const id=x.g+"|"+n; const a=agg[id]||(agg[id]={g:x.g,n,c:0,l:0,last:""}); a.c+=v; a.l++; if(x.d>a.last) a.last=x.d; }));
+    const rows=Object.values(agg).sort((a,b)=>(a.n===NONAME)-(b.n===NONAME)||b.c-a.c||b.last.localeCompare(a.last));
+    el.innerHTML=h+(rows.length?`<div class="ckrank">${rows.map((a,i)=>`<button type="button" class="ckm" data-rmg="${esc(a.g)}" data-rmn="${esc(a.n)}"><span class="no">${i+1}</span><span class="nm"><b>${esc(a.n)}</b><span class="gp" style="--c:${color(a.g)}">${esc(a.g)}</span></span><span class="ct"><b>${a.c}</b>枚<small>${a.l}ライブ・最後 ${md(a.last)}</small></span></button>`).join("")}</div>`
+      :'<div class="empty small">チェキの記録はまだありません。予定の「ライブの記録」で、一緒に撮ったメンバーと枚数を残せます</div>');
+    return;
+  }
+  if(recView==="live"){
+    let mon="";
+    h+=items.map(x=>{ const ym=x.d.slice(0,7); const hd=ym!==mon?`<div class="rmon">${+ym.slice(0,4)}年${+ym.slice(5,7)}月</div>`:""; mon=ym;
+      const fut=x.d>TODAY;
+      return hd+`<button type="button" class="stub" data-rec="${esc(x.k)}">${datePlate(x.d)}<span class="sb"><span class="gp" style="--c:${color(x.g)}">${esc(x.g)}</span><b>${esc(cleanTitle(x.t))}</b>${x.v?`<small>${esc(x.v)}</small>`:""}
+        <span class="bd">${fut?'<i class="fu">これから</i>':""}${x.c?`<i>チェキ ${esc(ckText(x.ck))}</i>`:""}${x.p?`<i>写真 ${x.p}枚</i>`:""}${x.m?"<i>メモあり</i>":""}${!x.c&&!x.p&&!x.m?'<i class="no">記録を書く ›</i>':""}</span>
+        ${x.m?`<span class="sm">${esc(x.m.slice(0,60))}${x.m.length>60?"…":""}</span>`:""}</span><span class="th" data-thk="${esc(x.k)}"></span></button>`; }).join("")||'<div class="empty small">このグループの記録はまだありません</div>';
+    el.innerHTML=h;
+    photoAll().then(ps=>{ if(tab!=="rec"||recView!=="live") return; const first={}; ps.slice().reverse().forEach(p=>{ if(!first[p.k]) first[p.k]=p; });
+      el.querySelectorAll("[data-thk]").forEach(t=>{ const p=first[t.dataset.thk]; if(!p) return; const u=URL.createObjectURL(p.blob); recUrls.push(u); t.innerHTML=`<img src="${u}" alt="">`; t.classList.add("on"); }); });
+  } else if(recView==="photo"){
+    el.innerHTML=h+`<div class="rph" id="rph"><div class="empty small">読み込み中…</div></div>`;
+    photoAll().then(ps=>{ const box=document.getElementById("rph"); if(!box) return; const keep=new Set(items.map(x=>x.k)); ps=ps.filter(p=>keep.has(p.k));
+      if(!ps.length){ box.innerHTML='<div class="empty small">写真はまだありません。予定の「ライブの記録」から追加できます</div>'; return; }
+      box.innerHTML=ps.map(p=>{ const u=URL.createObjectURL(p.blob); recUrls.push(u); const i=infoOf(p.k);
+        return `<button type="button" class="rp" data-rview="${u}" data-rk="${esc(p.k)}"><img src="${u}" alt="記録した写真"><span>${md(i.d)} ${esc(SHORT[i.g]||i.g)}</span></button>`; }).join(""); });
+  } else {
+    const q=recQ.trim().toLowerCase(); const ms=items.filter(x=>x.m&&(!q||(x.m+x.t+x.g+(x.v||"")+Object.keys(x.ck).join(" ")).toLowerCase().includes(q)));
+    h+=`<input type="search" id="rq" class="rq" placeholder="メモの中をさがす（会話・グループ名など）" value="${esc(recQ)}" autocomplete="off">`;
+    h+=ms.map(x=>`<div class="rmemo"><button type="button" class="rmh" data-rec="${esc(x.k)}"><span>${md(x.d)}(${WD[dow(x.d)]})</span><span class="gp" style="--c:${color(x.g)}">${esc(x.g)}</span><b>${esc(cleanTitle(x.t))}</b><i>開く ›</i></button><p>${esc(x.m)}</p>${x.c?`<small>チェキ ${esc(ckText(x.ck))}</small>`:""}</div>`).join("")
+      ||`<div class="empty small">${q?"見つかりませんでした":"メモはまだありません。予定の「ライブの記録」に、その日の会話などを書いておけます"}</div>`;
+    el.innerHTML=h;
+  }
+}
+// 一覧から消えた昔のライブも、控えた情報で記録の画面を開く
+openRecord=function(k){ const ev=DATA.events.find(x=>key(x)===k); if(ev){ openSheet(ev); return; }
+  const i=infoOf(k); const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><div class="tkhead">${datePlate(i.d)}<div>${going.has(k)?'<div class="tkn">MY TICKET</div>':""}<div style="font-size:13px;color:var(--sub);font-weight:700">${i.tm?esc(i.tm.replace("-","〜")):""}${i.v?`${i.tm?"・":""}${esc(i.v)}`:""}</div></div></div>
+    <div class="g" style="color:${color(i.g)};font-size:13px">${esc(i.g)}</div><h2>${esc(cleanTitle(i.t))}</h2>
+    <div class="row"><span>日付</span><span>${md(i.d)}(${WD[dow(i.d)]})</span></div><div class="row"><span>会場</span><span>${i.v?esc(i.v):"—"}</span></div>
+    ${going.has(k)?`<div class="btns"><button type="button" class="btn sub" data-ungo="${esc(k)}">行ったライブから外す</button></div>`:""}`;
+  attachMemo({d:i.d,g:i.g,t:i.t,v:i.v||""},k);
+  sh.style.display="block"; document.getElementById("bg").style.display="block"; };
+// ホームの「ライブの記録」は、きろくへの入り口にする
+recordsHtml=function(){ const all=recItems(); if(!all.length) return "";
+  const ch=all.reduce((a,x)=>a+x.c,0), ph=all.reduce((a,x)=>a+x.p,0);
+  return `<button type="button" class="recgo" data-gorec="1"><span class="ri2">📝</span><span><b>きろく</b><small>行ったライブ ${all.filter(x=>x.d<=TODAY).length}本・チェキ ${ch}枚・写真 ${ph}枚</small></span><span class="ar">›</span></button>`; };
+const _closeSheetR=closeSheet;
+closeSheet=function(){ _closeSheetR(); if(tab==="rec") renderRec(); };
+const _renderR=render;
+render=function(){ syncGone(); _renderR(); const R=tab==="rec", el=document.getElementById("rec"); if(el) el.style.display=R?"block":"none"; if(R){ document.getElementById("settings").style.display="none"; renderRec(); } else recFree(); };
+document.addEventListener("click", ev=>{ const t=ev.target; if(!t.closest) return;
+  const go=t.closest("[data-gorec]"); if(go){ ev.stopImmediatePropagation(); tab="rec"; document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="rec")); render(); window.scrollTo(0,0); return; }
+  const rv=t.closest("button[data-rv]"); if(rv){ ev.stopImmediatePropagation(); recView=rv.dataset.rv; recMem=null; renderRec(); return; }
+  const rg=t.closest("button[data-rg]"); if(rg){ ev.stopImmediatePropagation(); recG=rg.dataset.rg; recMem=null; renderRec(); return; }
+  const rm=t.closest("button[data-rmn]"); if(rm){ ev.stopImmediatePropagation(); recMem={g:rm.dataset.rmg,n:rm.dataset.rmn}; recView="live"; renderRec(); window.scrollTo(0,0); return; }
+  if(t.closest("[data-rmclear]")){ ev.stopImmediatePropagation(); recMem=null; renderRec(); return; }
+  const rp=t.closest("button[data-rview]"); if(rp){ ev.stopImmediatePropagation(); const i=infoOf(rp.dataset.rk); const v=document.getElementById("phview");
+    v.innerHTML=`<img src="${rp.dataset.rview}" alt="記録した写真"><div class="phcap">${md(i.d)}(${WD[dow(i.d)]}) ${esc(i.g)}<br>${esc(cleanTitle(i.t))}</div><button type="button" class="x" data-a="phclose" aria-label="閉じる">×</button>`; v.style.display="flex"; return; }
+  const ug=t.closest("button[data-ungo]"); if(ug){ ev.stopImmediatePropagation(); if(!confirm("このライブを「行ったライブ」から外しますか？（メモ・写真は残ります）")) return; going.delete(ug.dataset.ungo); save(); closeSheet(); toast("外しました"); return; }
+}, true);
+document.addEventListener("input", ev=>{ if(ev.target.id!=="rq") return; recQ=ev.target.value; const pos=ev.target.selectionStart; renderRec(); const n=document.getElementById("rq"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } });
+
+// 写真を大きく見ている画面も、下にスライドで閉じる
+(function(){ const v=document.getElementById("phview"); if(!v) return; let y0=null, dy=0;
+  v.addEventListener("touchstart",e=>{ if(e.touches.length!==1){ y0=null; return; } y0=e.touches[0].clientY; dy=0; },{passive:true});
+  v.addEventListener("touchmove",e=>{ if(y0===null) return; if(e.touches.length!==1){ y0=null; v.style.transform=""; return; } dy=e.touches[0].clientY-y0; if(dy>0){ e.preventDefault(); v.style.transform=`translateY(${dy}px)`; v.style.opacity=String(Math.max(.3,1-dy/400)); } },{passive:false});
+  const end=()=>{ if(y0===null) return; y0=null; if(dy>90){ v.style.display="none"; } v.style.transform=""; v.style.opacity=""; dy=0; };
+  v.addEventListener("touchend",end); v.addEventListener("touchcancel",end); })();
+
 migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
