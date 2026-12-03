@@ -139,13 +139,17 @@ function officialLink(e){
   const label=e.lk==="post"?"公式の投稿を見る（写真・詳細）":e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
   return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
 }
+// チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
+function ticketLinks(e){
+  return (e.tx||[]).filter(t=>/^https:\/\//.test(t.u)).map(t=>`<a class="olink tklink" href="${esc(t.u)}" target="_blank" rel="noopener"><span>${esc(t.n)}で申し込む・チケットを見る</span><span aria-hidden="true">↗</span></a>`).join("");
+}
 function openSheet(e){
   const t=e.tm[0]||""; const sh=document.getElementById("sheet");
   sh.innerHTML=`<div class="grab"></div><div class="g" style="color:${color(e.g)};font-size:13px">${esc(e.g)}</div><h2>${esc(e.t)}</h2>
    <div class="row"><span>日付</span><span>${md(e.d)}(${WD[dow(e.d)]})</span></div>
    <div class="row"><span>時間</span><span>${t?esc(t.replace("-","〜")):"未定"}</span></div>
    <div class="row"><span>会場</span><span>${e.v?esc(e.v):"—"}</span></div>
-   <div class="row"><span>情報元</span><span>${esc(e.s)}</span></div>${officialLink(e)}${e.u?'<div class="row"><span>状態</span><span>未確定（詳細が出たら通知します）</span></div>':''}
+   <div class="row"><span>情報元</span><span>${esc(e.s)}</span></div>${ticketLinks(e)}${officialLink(e)}${e.u?'<div class="row"><span>状態</span><span>未確定（詳細が出たら通知します）</span></div>':''}
    ${e.k.length?`<div class="tks"><div class="tkh">🎫 チケット・申込</div>${e.k.map(k=>`<div class="tkr"><b>${esc(k.w)}</b><span>${md(k.u.slice(0,10))}(${WD[dow(k.u.slice(0,10))]}) ${esc(k.u.slice(11))}まで</span>${k.src?`<a href="${esc(k.src)}" target="_blank" rel="noopener">公式の投稿を見る</a>`:""}</div>`).join("")}</div>`:`<div class="tks none">チケット・申込の情報はまだありません。${watch.has(key(e))?"出たら通知します。":"「注目する」にすると、出たときに通知します。"}</div>`}
    <div class="btns">
      <button type="button" class="btn ${going.has(key(e))?'sub':''}" data-a="go" data-i="${DATA.events.indexOf(e)}">${going.has(key(e))?"✓ 行く予定（タップで外す）":"このライブに行く"}</button>
