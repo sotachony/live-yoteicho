@@ -335,7 +335,7 @@ html,body{touch-action:manipulation}button,a,.ev,.ttr,.cell,.sd{touch-action:man
 .bd{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.bd i{font-style:normal;font-size:11px;font-weight:800;background:var(--chip);color:var(--a2);border-radius:999px;padding:2px 8px}
 .bd i.no{background:#f1f1f5;color:var(--sub)}.bd i.fu{background:#e8f7ef;color:#1a7a48}
 .sm{font-size:12px;color:var(--ink);opacity:.8;line-height:1.5;margin-top:2px}
-.th{display:none;width:64px;flex:none}.th.on{display:block}.th img{width:64px;height:64px;object-fit:cover;border-radius:10px}
+.rth{display:none;width:64px;flex:none}.rth.rton{display:block}.rth img{width:64px;height:64px;object-fit:cover;border-radius:10px}
 .rph{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .rp{border:0;padding:0;background:#fff;border-radius:10px;overflow:hidden;position:relative;aspect-ratio:1/1}
 .rp img{width:100%;height:100%;object-fit:cover;display:block}
@@ -363,10 +363,41 @@ html,body{touch-action:manipulation}button,a,.ev,.ttr,.cell,.sd{touch-action:man
 .ckm .ct{text-align:right;font-size:12px;color:var(--sub);font-weight:700}.ckm .ct b{font-size:22px;color:var(--a1);margin-right:2px}.ckm .ct small{display:block;font-size:10.5px;margin-top:2px}
 .rmem{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--chip);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
 .rmem button{border:0;background:#fff;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;color:var(--a2);flex:none}
+
+/* ともだち（共有） */
+.sharep{padding:8px 12px 24px}
+.shtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 12px}.shtop small{display:block;font-size:11px;color:var(--sub);font-weight:700}.shtop b{font-size:17px}.shtop .btn{width:auto;padding:9px 12px;font-size:13px;margin:0}
+.shsp{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}.shsp .chip{white-space:nowrap}
+.shmem{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 10px}.shmm{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700}
+.av{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none;box-shadow:0 0 0 2px #fff}.av.big{width:30px;height:30px;font-size:14px}
+.shcal{background:#fff;border-radius:16px;padding:10px;box-shadow:0 0 0 1px rgba(20,10,40,.05)}
+.shch{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.shch b{font-size:15px}.shch button{border:0;background:var(--chip);color:var(--a2);width:34px;height:30px;border-radius:9px;font-size:18px;font-weight:800}.shch button:disabled{opacity:.3}
+.scw,.scg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.scw span{font-size:11px;color:var(--sub);font-weight:700;padding:2px 0}
+.scd{border:0;background:none;border-radius:10px;padding:5px 0 4px;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink)}
+.scd b{font-size:13px;font-weight:700}.scd:disabled{color:#bbb}.scd.past{opacity:.45}.scd.td b{color:var(--a1)}.scd.on{background:var(--chip)}
+.shdots{display:flex;gap:2px;height:7px}.shdots i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.shday{display:flex;justify-content:space-between;align-items:center;margin:12px 2px 0;font-size:14px}.shday button{border:0;background:none;color:var(--a2);font-weight:800;font-size:12.5px}
+.shlist{margin-top:10px}
+.shrow{display:flex;gap:12px;width:100%;text-align:left;border:0;background:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 0 0 1px rgba(20,10,40,.05);color:var(--ink)}
+.shwa{display:flex;align-items:center;margin-top:3px}.shwa .av{margin-right:-5px}.shwa small{margin-left:10px;font-size:11.5px;color:var(--sub);font-weight:700}
+.shtog{display:block;margin-top:6px;background:#fff4e5;color:#9a5a00;border-radius:10px;padding:6px 8px;font-size:12px;font-weight:800;line-height:1.5}.shtog small{font-weight:600;color:#7a5a2a}
+.shhid{margin-top:10px;background:#fff;border-radius:14px;padding:10px 12px;font-size:13px}.shhid summary{font-weight:800;color:var(--sub)}
+.shhid .hr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}.shhid .hr button{border:0;background:var(--chip);color:var(--a2);border-radius:999px;padding:5px 10px;font-weight:800;font-size:12px;flex:none}
+.shnote{font-size:11.5px;color:var(--sub);line-height:1.6;margin:14px 2px 0}
+.shwho{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}.shwho small{font-size:12px;color:var(--sub)}
+.togbox{background:#fff8ef;border-radius:16px;padding:12px;margin-top:8px}.tgh{font-weight:800;font-size:15px;margin-bottom:4px}
+.tgs{font-size:12.5px;color:var(--sub);margin:4px 0 8px;line-height:1.5}.tgs.warn{color:#9a5a00;font-weight:700}
+.tgm{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.tgc{display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:9px 10px;font-size:14px;font-weight:700}.tgc input{width:20px;height:20px;accent-color:var(--a1)}.tgc small{font-weight:600;color:var(--sub);font-size:11px}
+#tgnote{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;font-family:inherit;background:#fff}
+.shhide{width:100%;margin-top:12px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px;font-size:13.5px;font-weight:800;color:var(--ink)}
+.shintro{position:fixed;inset:0;z-index:50;background:rgba(20,10,40,.45);display:none;align-items:center;justify-content:center;padding:24px}
+.sic{background:#fff;border-radius:22px;padding:26px 20px 18px;max-width:340px;width:100%;text-align:center}.sii{font-size:44px}.sic h3{margin:10px 0 8px;font-size:18px}.sic p{font-size:14px;line-height:1.7;color:var(--ink);margin:0 0 14px}
+.sidots{display:flex;justify-content:center;gap:6px;margin-bottom:14px}.sidots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.sidots i.on{background:var(--a1);width:18px;border-radius:4px}
+#nav button{font-size:10px}
 </style>
 </head>
 <body>
-<div class="phone"><div class="protobar">試作品：「きろく」タブ・チェキをメンバーごとに記録する版です（今のアプリは変わりません）</div>
+<div class="phone"><div class="protobar">試作品：「ともだち」（友達・グループと予定を共有）の見た目を確かめる版です。友達は架空です（今のアプリは変わりません）</div>
 <header>
   <div class="top"><div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><div><h1>ライブ予定帳</h1><small>HEROINES のライブ・イベント</small></div></div><div style="display:flex;gap:4px;align-items:center"><button type="button" class="bell" id="bell" data-a="inbox" aria-label="お知らせ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span class="dot" id="dot"></span></button></div></div>
   
@@ -377,11 +408,12 @@ html,body{touch-action:manipulation}button,a,.ev,.ttr,.cell,.sd{touch-action:man
 <div class="my" id="my" style="display:none"></div>
 <div class="settings" id="settings" style="display:none"></div>
 <div class="recp" id="rec" style="display:none"></div>
+<div class="sharep" id="share" style="display:none"></div>
 </div>
 
 <div class="sheetbg" id="bg"></div>
 <div id="phview" role="dialog" aria-label="写真"></div><div class="sheet" id="sheet"></div>
-<nav id="nav"><button type="button" data-tab="my" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button><button type="button" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>さがす</button><button type="button" data-tab="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>きろく</button><button type="button" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>マイページ</button>
+<nav id="nav"><button type="button" data-tab="my" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button><button type="button" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>さがす</button><button type="button" data-tab="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>きろく</button><button type="button" data-tab="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M15 14.5c2.8 0 5 1.6 6 4.5"/></svg>ともだち</button><button type="button" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>マイページ</button>
 </nav>
 <div class="toast" id="toast"></div>
 <div class="popbg" id="popbg"></div>
