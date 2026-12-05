@@ -815,7 +815,7 @@ function renderShare(){
    ${shDay?`<div class="shday"><b>${md(shDay)}(${WD[dow(shDay)]})の予定</b><button type="button" data-shday="">月の一覧に戻る</button></div>`:""}
    <div class="shlist">${list.map(x=>{ const t=shSt.tog[shTogKey(sp,x.k)]; const w=shown(x);
      return `<button type="button" class="shrow" data-shk="${esc(x.k)}">${datePlate(x.e.d)}<span class="sb"><span class="gp" style="--c:${color(x.e.g)}">${esc(x.e.g)}</span><b>${esc(cleanTitle(x.e.t))}</b>
-       <span class="shwa">${w.map(n=>shAv(n)).join("")}<small>${w.map(shName).map(esc).join("・")} が行く</small></span>
+       <span class="shwa">${w.map(n=>shAv(n)).join("")}<small>${w.map(shName).map(esc).join("・")}</small></span>
        ${t?`<span class="shtog">🤝 一緒に行く：${[SH_ME,...t.with].map(shName).map(esc).join("・")}${t.note?`<br><small>📝 ${esc(t.note.split("\n")[0].slice(0,40))}</small>`:""}</span>`:""}</span></button>`; }).join("")
      ||`<div class="empty small">${shDay?"この日の予定はありません":"この月に共有されている予定はありません"}</div>`}</div>
    ${myHidden.length?`<details class="shhid"><summary>このカレンダーで見せていない自分の予定（${myHidden.length}件）</summary>${myHidden.map(x=>`<div class="hr"><span>${md(x.e.d)} ${esc(SHORT[x.e.g]||x.e.g)}・${esc(cleanTitle(x.e.t))}</span><button type="button" data-shshow="${esc(x.k)}">見せる</button></div>`).join("")}</details>`:""}
@@ -827,7 +827,7 @@ function shOpen(k){ const sp=SH_SPACES.find(x=>x.id===shSpace); const x=shItems(
   const sh=document.getElementById("sheet");
   sh.innerHTML=`<div class="grab"></div><div class="tkhead">${datePlate(x.e.d)}<div><div style="font-size:13px;color:var(--sub);font-weight:700">${x.e.tm&&x.e.tm[0]?esc(x.e.tm[0].replace("-","〜")):"時間未定"}${x.e.v?"・"+esc(x.e.v):""}</div></div></div>
    <div class="g" style="color:${color(x.e.g)};font-size:13px">${esc(x.e.g)}</div><h2>${esc(cleanTitle(x.e.t))}</h2>
-   <div class="shwho">${x.who.filter(n=>!(n===SH_ME&&x.hidden)).map(n=>`<span class="shmm">${shAv(n)}${esc(shName(n))}</span>`).join("")}<small>が行く予定</small></div>
+   <div class="shwho">${x.who.filter(n=>!(n===SH_ME&&x.hidden)).map(n=>`<span class="shmm">${shAv(n)}${esc(shName(n))}</span>`).join("")}</div>
    <div class="togbox"><div class="tgh">🤝 一緒に行く</div>
     ${sp.type==="group"?`<p class="tgs">誰と行くか選んでください</p><div class="tgm">${cand.map(n=>`<label class="tgc"><input type="checkbox" data-tgw="${esc(n)}" ${sel.has(n)?"checked":""}>${shAv(n)}${esc(n)}${x.who.includes(n)?"":"<small>（まだ行くにしていない）</small>"}</label>`).join("")}</div>`
       :`<p class="tgs">${esc(sp.name)}さんと一緒に行く予定にします</p>`}
