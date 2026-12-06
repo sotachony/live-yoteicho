@@ -775,77 +775,145 @@ renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); con
 })();
 
 /* ===== ともだち（共有） ===== */
-// 友達・グループの「行く」予定は、ネット上の保存場所（Firebase）につないでから読む。つなぐまでは友達・グループは0件
-// 架空の友達は入れない（2026-12-06 そうたさんの指示）
-const SH_ME="自分";
-const SH_PEOPLE=[]; // {n, c} 友達の名前と色（つないだあとに入る）
-const SH_SPACES=[]; // {id, type:"friend"|"group", name, members:[名前]}（つないだあとに入る）
-const SH_READY=false; // ネット上の保存場所につないだら true にする
+// 友達・グループの「行く」予定は、ネット上の保存場所（Firebase）でやりとりする
+// FB_CONFIG が空のあいだは「準備中」と表示する。架空の友達は入れない（2026-12-06）
+// 見せない設定はこの端末に保存し、見せない予定は最初から送らない（相手には届かない）
+const FB_CONFIG=null; // Firebase の公開用の設定（そうたさんのプロジェクト）をここに入れる
+const FB_VER="10.12.2";
+const SH_COLORS=["#3B82F6","#10B981","#F59E0B","#8B5CF6","#EF4444","#06B6D4","#84CC16","#EC4899"];
 let shSt={}; try{ shSt=JSON.parse(LS.getItem("sharemock")||"{}"); }catch(e){}
-shSt.hide=shSt.hide||{}; shSt.tog=shSt.tog||{}; shSt.nick=shSt.nick||"";
+shSt.hide=shSt.hide||{}; shSt.nick=shSt.nick||""; shSt.pushed=shSt.pushed||{}; delete shSt.tog;
 const shSave=()=>{ try{ LS.setItem("sharemock",JSON.stringify(shSt)); }catch(e){} };
-let shSpace=SH_SPACES[0]?SH_SPACES[0].id:"", shMon=TODAY.slice(0,7), shDay="";
-function shColor(n){ if(n===SH_ME) return "var(--a1)"; const p=SH_PEOPLE.find(x=>x.n===n); return p?p.c:"#999"; }
-function shName(n){ return n===SH_ME?(shSt.nick||"自分"):n; }
-// 友達の「行く」予定（ネット上の保存場所につないだあとに入る。今は空）
-const shFG={}; const shFriend=n=>shFG[n]||new Set();
-function shItems(sp){ // その共有カレンダーに並ぶ予定：{e,k,who:[...],hidden}
-  const fut=DATA.events.filter(e=>e.d>=TODAY); const hide=new Set(shSt.hide[sp.id]||[]);
-  return fut.map(e=>{ const k=key(e); const who=[]; if(going.has(k)) who.push(SH_ME); sp.members.forEach(m=>{ if(shFriend(m).has(k)) who.push(m); });
-    return {e,k,who,hidden:hide.has(k)}; }).filter(x=>x.who.length); }
-const shTogKey=(sp,k)=>sp.id+"|"+k;
-function shAv(n,big){ return `<span class="av${big?" big":""}" style="--c:${shColor(n)}" title="${esc(shName(n))}">${esc(shName(n).slice(0,1))}</span>`; }
+const SH={state:FB_CONFIG?"idle":"off", err:"", uid:"", spaces:[], going:{}, tog:{}, subs:{}};
+let shBE=null, shSpace="", shMon=TODAY.slice(0,7), shDay="";
+function shFail(e){ console.warn("share",e); SH.err=String(e&&e.message||e||""); SH.state="error"; if(tab==="share") renderShare(); }
+function shDocId(k){ return btoa(unescape(encodeURIComponent(k))).replace(/\//g,"_").replace(/\+/g,"-").replace(/=+$/,""); }
+function shCode(){ const a=new Uint8Array(15); crypto.getRandomValues(a); return [...a].map(b=>b.toString(36).padStart(2,"0")).join("").slice(0,24); }
+async function shFirebase(){
+  const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const [A,U,F]=await Promise.all([import(base+"firebase-app.js"),import(base+"firebase-auth.js"),import(base+"firebase-firestore.js")]);
+  const app=A.initializeApp(FB_CONFIG), auth=U.getAuth(app), db=F.getFirestore(app);
+  const uid=await new Promise((res,rej)=>{ const off=U.onAuthStateChanged(auth,u=>{ if(u){ off(); res(u.uid); } }); U.signInAnonymously(auth).catch(rej); });
+  const {collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,arrayUnion,arrayRemove,serverTimestamp,deleteField}=F;
+  return { uid,
+    watchSpaces:cb=>onSnapshot(query(collection(db,"spaces"),where("members","array-contains",uid)),s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),shFail),
+    watchSub:(sid,name,cb)=>onSnapshot(collection(db,"spaces",sid,name),s=>{ const o={}; s.docs.forEach(d=>o[d.id]=d.data()); cb(o); },e=>console.warn("share sub",e)),
+    create:async(type,name,code)=>{ const r=doc(collection(db,"spaces")); await setDoc(r,{type,name,owner:uid,members:[uid],names:{[uid]:shSt.nick},invite:code,at:serverTimestamp()}); return r.id; },
+    join:(sid,code)=>updateDoc(doc(db,"spaces",sid),{members:arrayUnion(uid),["names."+uid]:shSt.nick,joinCode:code}),
+    leave:sid=>updateDoc(doc(db,"spaces",sid),{members:arrayRemove(uid),["names."+uid]:deleteField()}),
+    rename:sid=>updateDoc(doc(db,"spaces",sid),{["names."+uid]:shSt.nick}),
+    setGoing:(sid,keys)=>setDoc(doc(db,"spaces",sid,"going",uid),{keys,at:serverTimestamp()}),
+    setTog:(sid,k,v)=>v?setDoc(doc(db,"spaces",sid,"tog",shDocId(k)),{...v,k,by:uid,at:serverTimestamp()}):deleteDoc(doc(db,"spaces",sid,"tog",shDocId(k))),
+  };
+}
+// 保存場所とのやりとりを始める（試験では、同じ形の作り物を渡せる）
+async function shUseBackend(be){
+  shBE=be; SH.uid=be.uid; SH.state="ready"; SH.err="";
+  be.watchSpaces(list=>{
+    SH.spaces=list.filter(s=>(s.members||[]).includes(SH.uid));
+    const ids=new Set(SH.spaces.map(s=>s.id));
+    Object.keys(SH.subs).forEach(id=>{ if(!ids.has(id)){ SH.subs[id].forEach(f=>{ try{ f&&f(); }catch(e){} }); delete SH.subs[id]; } });
+    SH.spaces.forEach(s=>{ if(SH.subs[s.id]) return;
+      SH.subs[s.id]=[be.watchSub(s.id,"going",o=>{ SH.going[s.id]=o; if(tab==="share") renderShare(); }),
+                     be.watchSub(s.id,"tog",o=>{ SH.tog[s.id]=o; if(tab==="share") renderShare(); })]; });
+    if(!SH.spaces.find(s=>s.id===shSpace)) shSpace=SH.spaces[0]?SH.spaces[0].id:"";
+    shPushSoon(); if(tab==="share") renderShare();
+  });
+  await shJoinFromLink();
+}
+async function shStart(){
+  if(!FB_CONFIG||SH.state==="connecting"||SH.state==="ready") return;
+  SH.state="connecting"; if(tab==="share") renderShare();
+  try{ await shUseBackend(await shFirebase()); }catch(e){ shFail(e); }
+}
+// 友達に送る「行く」：今日以降の予定だけ。見せない設定にしたものは送らない
+function shVisible(sid){ const hide=new Set(shSt.hide[sid]||[]); return [...going].filter(k=>{ const d=k.split("|")[1]||""; return d>=TODAY&&!hide.has(k); }).sort(); }
+let shPushT=0;
+function shPushSoon(){ if(!shBE) return; clearTimeout(shPushT); shPushT=setTimeout(()=>{
+  SH.spaces.forEach(s=>{ const keys=shVisible(s.id), j=JSON.stringify(keys); if(shSt.pushed[s.id]===j) return;
+    shBE.setGoing(s.id,keys).then(()=>{ shSt.pushed[s.id]=j; shSave(); }).catch(e=>console.warn("share push",e)); }); },800); }
+async function shAskNick(){ if(shSt.nick) return true; const v=prompt("友達に見える名前を決めてください（10文字まで）",""); if(v===null) return false;
+  const n=guard(v.trim()).slice(0,10); if(!n){ toast("名前を入れてください"); return false; } shSt.nick=n; shSave(); return true; }
+async function shJoinFromLink(){
+  const m=/[?&]join=([A-Za-z0-9_-]+)\.([a-z0-9]+)/.exec(location.search); if(!m||!shBE) return;
+  history.replaceState(null,"",location.pathname);
+  if(!(await shAskNick())) return;
+  try{ await shBE.join(m[1],m[2]); shSt.on=1; shSave(); shSpace=m[1]; tab="share";
+    document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="share")); render(); toast("参加しました"); }
+  catch(e){ console.warn(e); toast("参加できませんでした。招待リンクが古いか、人数がいっぱいの可能性があります"); }
+}
+function shLink(sp){ return location.origin+location.pathname+"?join="+sp.id+"."+sp.invite; }
+function shColor(sp,u){ if(u===SH.uid) return "var(--a1)"; const i=(sp.members||[]).filter(x=>x!==SH.uid).indexOf(u); return SH_COLORS[(i<0?0:i)%SH_COLORS.length]; }
+function shName(sp,u){ return u===SH.uid?(shSt.nick||"自分"):((sp.names||{})[u]||"名前なし"); }
+function shTitle(sp){ if(sp.type==="group") return sp.name||"グループ"; const o=(sp.members||[]).find(u=>u!==SH.uid); return o?shName(sp,o):"招待中"; }
+function shGoingOf(sp,u){ if(u===SH.uid) return going; const d=(SH.going[sp.id]||{})[u]; return new Set(d&&d.keys||[]); }
+function shTogOf(sp,k){ return Object.values(SH.tog[sp.id]||{}).find(t=>t.k===k); }
+function shItems(sp){
+  const fut=DATA.events.filter(e=>e.d>=TODAY), hide=new Set(shSt.hide[sp.id]||[]);
+  return fut.map(e=>{ const k=key(e), who=[]; (sp.members||[]).forEach(u=>{ if(shGoingOf(sp,u).has(k)) who.push(u); });
+    return {e,k,who,hidden:hide.has(k)}; }).filter(x=>x.who.length);
+}
+function shAv(sp,u){ const n=shName(sp,u); return `<span class="av" style="--c:${shColor(sp,u)}" title="${esc(n)}">${esc(n.slice(0,1))}</span>`; }
 function renderShare(){
   const el=document.getElementById("share"); if(!el) return;
   const top=`<div class="shtop"><div><small>あなたの名前（友達に見える名前）</small><b>${shSt.nick?esc(shSt.nick):"未設定"}</b> <button type="button" class="shnm" data-shnick="1">${shSt.nick?"変える":"決める"}</button></div><button type="button" class="btn sub" data-shinv="1">＋ 招待する</button></div>`;
-  if(!SH_SPACES.length){
-    const mine=DATA.events.filter(e=>e.d>=TODAY&&going.has(key(e))).sort((a,b)=>a.d.localeCompare(b.d));
-    el.innerHTML=top+`<div class="emptyc"><div class="ei">👥</div><b>まだ友達・グループがいません</b><p>友達やグループを招待すると、ここに共有カレンダーが出ます。<br>一緒に行くライブを決めたり、集合時間などを備考に書いたりできます</p></div>
-     <div class="rmon">友達に共有される予定（あなたの「行く」・${mine.length}件）</div>
-     ${mine.length?mine.map(e=>`<button type="button" class="shrow" data-open="${esc(key(e))}">${datePlate(e.d)}<span class="sb"><span class="gp" style="--c:${color(e.g)}">${esc(e.g)}</span><b>${esc(cleanTitle(e.t))}</b>${e.v?`<small>${esc(e.v)}</small>`:""}</span></button>`).join("")
-       :'<div class="empty small">「行く」を付けたライブが、ここに自動で入ります</div>'}
-     <p class="shnote">友達やグループのカレンダーの中でだけ、予定を見せないようにもできます（自分の「行く」はそのままです）</p>`;
+  const mineList=()=>{ const mine=DATA.events.filter(e=>e.d>=TODAY&&going.has(key(e))).sort((a,b)=>a.d.localeCompare(b.d));
+    return `<div class="rmon">友達に共有される予定（あなたの「行く」・${mine.length}件）</div>`+(mine.length?mine.map(e=>`<button type="button" class="shrow" data-open="${esc(key(e))}">${datePlate(e.d)}<span class="sb"><span class="gp" style="--c:${color(e.g)}">${esc(e.g)}</span><b>${esc(cleanTitle(e.t))}</b>${e.v?`<small>${esc(e.v)}</small>`:""}</span></button>`).join(""):'<div class="empty small">「行く」を付けたライブが、ここに自動で入ります</div>'); };
+  if(SH.state==="connecting"){ el.innerHTML=top+'<div class="empty small">つないでいます…</div>'; return; }
+  if(SH.state==="error"){ el.innerHTML=top+`<div class="emptyc"><div class="ei">⚠️</div><b>友達の予定を読み込めませんでした</b><p>電波のよいところで、もう一度ためしてください</p><button type="button" class="btn" data-shretry="1">もう一度つなぐ</button></div>`; return; }
+  if(!SH.spaces.length){
+    el.innerHTML=top+`<div class="emptyc"><div class="ei">👥</div><b>まだ友達・グループがいません</b><p>${FB_CONFIG?"「＋ 招待する」から招待リンクを作って、友達に送ってください。":"友達とつながる仕組みは準備中です。"}<br>つながると、ここに共有カレンダーが出ます</p></div>`+mineList()
+      +`<p class="shnote">友達やグループのカレンダーの中でだけ、予定を見せないようにもできます（自分の「行く」はそのままです）</p>`;
     return;
   }
-  const sp=SH_SPACES.find(x=>x.id===shSpace)||SH_SPACES[0];
-  const items=shItems(sp), vis=items.filter(x=>!(x.hidden&&x.who.length===1&&x.who[0]===SH_ME)), myHidden=items.filter(x=>x.hidden);
-  const shown=x=>x.who.filter(n=>!(n===SH_ME&&x.hidden));
+  const sp=SH.spaces.find(x=>x.id===shSpace)||SH.spaces[0]; shSpace=sp.id;
+  const alone=(sp.members||[]).length<2;
+  const items=shItems(sp), myHidden=items.filter(x=>x.hidden&&x.who.includes(SH.uid));
+  const shown=x=>x.who.filter(u=>!(u===SH.uid&&x.hidden));
   const [Y,M]=shMon.split("-").map(Number); const first=new Date(Date.UTC(Y,M-1,1)).getUTCDay(), nd=new Date(Date.UTC(Y,M,0)).getUTCDate();
-  const byDay={}; vis.forEach(x=>{ if(x.e.d.slice(0,7)!==shMon) return; const w=shown(x); if(!w.length) return; (byDay[x.e.d]=byDay[x.e.d]||new Set()); w.forEach(n=>byDay[x.e.d].add(n)); });
+  const byDay={}; items.forEach(x=>{ if(x.e.d.slice(0,7)!==shMon) return; const w=shown(x); if(!w.length) return; (byDay[x.e.d]=byDay[x.e.d]||new Set()); w.forEach(u=>byDay[x.e.d].add(u)); });
   let cal=""; for(let i=0;i<first;i++) cal+="<span></span>";
-  for(let d=1;d<=nd;d++){ const ds=`${shMon}-${String(d).padStart(2,"0")}`; const w=[...(byDay[ds]||[])]; const past=ds<TODAY;
-    cal+=`<button type="button" class="scd${ds===TODAY?" td":""}${ds===shDay?" on":""}${past?" past":""}" data-shday="${ds}" ${w.length?"":"disabled"}><b>${d}</b><span class="shdots">${w.slice(0,4).map(n=>`<i style="--c:${shColor(n)}"></i>`).join("")}</span></button>`; }
-  const list=vis.filter(x=>shDay?x.e.d===shDay:x.e.d.slice(0,7)===shMon).filter(x=>shown(x).length);
-  const mon0=TODAY.slice(0,7);
-  el.innerHTML=top+`
-   <div class="shsp">${SH_SPACES.map(x=>`<button type="button" class="chip ${x.id===sp.id?"on":""}" data-shsp="${x.id}">${x.type==="group"?"👥 ":""}${esc(x.name)}</button>`).join("")}</div>
-   <div class="shmem">${[SH_ME,...sp.members].map(n=>`<span class="shmm">${shAv(n)}${esc(shName(n))}</span>`).join("")}</div>
-   <div class="shcal"><div class="shch"><button type="button" data-shmon="-1" ${shMon<=mon0?"disabled":""} aria-label="前の月">‹</button><b>${Y}年${M}月</b><button type="button" data-shmon="1" aria-label="次の月">›</button></div>
+  for(let d=1;d<=nd;d++){ const ds=`${shMon}-${String(d).padStart(2,"0")}`; const w=[...(byDay[ds]||[])];
+    cal+=`<button type="button" class="scd${ds===TODAY?" td":""}${ds===shDay?" on":""}${ds<TODAY?" past":""}" data-shday="${ds}" ${w.length?"":"disabled"}><b>${d}</b><span class="shdots">${w.slice(0,4).map(u=>`<i style="--c:${shColor(sp,u)}"></i>`).join("")}</span></button>`; }
+  const list=items.filter(x=>shDay?x.e.d===shDay:x.e.d.slice(0,7)===shMon).filter(x=>shown(x).length);
+  el.innerHTML=top+`<div class="shsp">${SH.spaces.map(x=>`<button type="button" class="chip ${x.id===sp.id?"on":""}" data-shsp="${esc(x.id)}">${x.type==="group"?"👥 ":""}${esc(shTitle(x))}</button>`).join("")}</div>
+   ${alone?`<div class="shwait"><b>${sp.type==="group"?"メンバーを招待しましょう":"友達の参加を待っています"}</b><p>招待リンクを送ると、相手が開いたときに参加できます</p><button type="button" class="btn sub" data-shlink="${esc(sp.id)}">招待リンクを送る</button></div>`:""}
+   <div class="shmem">${(sp.members||[]).map(u=>`<span class="shmm">${shAv(sp,u)}${esc(shName(sp,u))}</span>`).join("")}${sp.type==="group"&&!alone?`<button type="button" class="shnm" data-shlink="${esc(sp.id)}">＋ 招待</button>`:""}</div>
+   <div class="shcal"><div class="shch"><button type="button" data-shmon="-1" ${shMon<=TODAY.slice(0,7)?"disabled":""} aria-label="前の月">‹</button><b>${Y}年${M}月</b><button type="button" data-shmon="1" aria-label="次の月">›</button></div>
     <div class="scw">${WD.map(w=>`<span>${w}</span>`).join("")}</div><div class="scg">${cal}</div></div>
    ${shDay?`<div class="shday"><b>${md(shDay)}(${WD[dow(shDay)]})の予定</b><button type="button" data-shday="">月の一覧に戻る</button></div>`:""}
-   <div class="shlist">${list.map(x=>{ const t=shSt.tog[shTogKey(sp,x.k)]; const w=shown(x);
+   <div class="shlist">${list.map(x=>{ const t=shTogOf(sp,x.k); const w=shown(x);
      return `<button type="button" class="shrow" data-shk="${esc(x.k)}">${datePlate(x.e.d)}<span class="sb"><span class="gp" style="--c:${color(x.e.g)}">${esc(x.e.g)}</span><b>${esc(cleanTitle(x.e.t))}</b>
-       <span class="shwa">${w.map(n=>shAv(n)).join("")}<small>${w.map(shName).map(esc).join("・")}</small></span>
-       ${t?`<span class="shtog">🤝 一緒に行く：${[SH_ME,...t.with].map(shName).map(esc).join("・")}${t.note?`<br><small>📝 ${esc(t.note.split("\n")[0].slice(0,40))}</small>`:""}</span>`:""}</span></button>`; }).join("")
+       <span class="shwa">${w.map(u=>shAv(sp,u)).join("")}<small>${w.map(u=>esc(shName(sp,u))).join("・")}</small></span>
+       ${t?`<span class="shtog">🤝 一緒に行く：${[t.by,...(t.with||[]).filter(u=>u!==t.by)].map(u=>esc(shName(sp,u))).join("・")}${t.note?`<br><small>📝 ${esc(String(t.note).split("\n")[0].slice(0,40))}</small>`:""}</span>`:""}</span></button>`; }).join("")
      ||`<div class="empty small">${shDay?"この日の予定はありません":"この月に共有されている予定はありません"}</div>`}</div>
    ${myHidden.length?`<details class="shhid"><summary>このカレンダーで見せていない自分の予定（${myHidden.length}件）</summary>${myHidden.map(x=>`<div class="hr"><span>${md(x.e.d)} ${esc(SHORT[x.e.g]||x.e.g)}・${esc(cleanTitle(x.e.t))}</span><button type="button" data-shshow="${esc(x.k)}">見せる</button></div>`).join("")}</details>`:""}
-   <p class="shnote">自分の「行く」は自動でここに入ります。このカレンダーで外しても、自分の「行く」はそのままです。</p>`;
+   <p class="shnote">自分の「行く」は自動でここに入ります。このカレンダーで外しても、自分の「行く」はそのままです。</p>
+   <button type="button" class="shleave" data-shleave="${esc(sp.id)}">${sp.type==="group"?"このグループから抜ける":"この友達との共有をやめる"}</button>`;
 }
-function shOpen(k){ const sp=SH_SPACES.find(x=>x.id===shSpace); const x=shItems(sp).find(i=>i.k===k); if(!x) return;
-  const t=shSt.tog[shTogKey(sp,k)]; const iGo=going.has(k); const others=x.who.filter(n=>n!==SH_ME);
-  const cand=sp.type==="group"?sp.members:sp.members; const sel=new Set(t?t.with:(sp.type==="friend"?sp.members:others));
+function shOpen(k){ const sp=SH.spaces.find(x=>x.id===shSpace); if(!sp) return; const x=shItems(sp).find(i=>i.k===k); if(!x) return;
+  const t=shTogOf(sp,k), iGo=going.has(k), others=(sp.members||[]).filter(u=>u!==SH.uid);
+  const sel=new Set(t?(t.with||[]):(sp.type==="friend"?others:x.who.filter(u=>u!==SH.uid)));
   const sh=document.getElementById("sheet");
-  sh.innerHTML=`<div class="grab"></div><div class="tkhead">${datePlate(x.e.d)}<div><div style="font-size:13px;color:var(--sub);font-weight:700">${x.e.tm&&x.e.tm[0]?esc(x.e.tm[0].replace("-","〜")):"時間未定"}${x.e.v?"・"+esc(x.e.v):""}</div></div></div>
+  sh.innerHTML=`<div class="grab"></div><div class="tkhead">${datePlate(x.e.d)}<div><div style="font-size:13px;color:var(--sub);font-weight:700">${x.e.tm&&x.e.tm[0]?esc(String(x.e.tm[0]).replace("-","〜")):"時間未定"}${x.e.v?"・"+esc(x.e.v):""}</div></div></div>
    <div class="g" style="color:${color(x.e.g)};font-size:13px">${esc(x.e.g)}</div><h2>${esc(cleanTitle(x.e.t))}</h2>
-   <div class="shwho">${x.who.filter(n=>!(n===SH_ME&&x.hidden)).map(n=>`<span class="shmm">${shAv(n)}${esc(shName(n))}</span>`).join("")}</div>
-   <div class="togbox"><div class="tgh">🤝 一緒に行く</div>
-    ${sp.type==="group"?`<p class="tgs">誰と行くか選んでください</p><div class="tgm">${cand.map(n=>`<label class="tgc"><input type="checkbox" data-tgw="${esc(n)}" ${sel.has(n)?"checked":""}>${shAv(n)}${esc(n)}${x.who.includes(n)?"":"<small>（まだ行くにしていない）</small>"}</label>`).join("")}</div>`
-      :`<p class="tgs">${esc(sp.name)}さんと一緒に行く予定にします</p>`}
+   <div class="shwho">${x.who.filter(u=>!(u===SH.uid&&x.hidden)).map(u=>`<span class="shmm">${shAv(sp,u)}${esc(shName(sp,u))}</span>`).join("")}</div>
+   ${others.length?`<div class="togbox"><div class="tgh">🤝 一緒に行く</div>
+    ${t&&t.by!==SH.uid?`<p class="tgs">${esc(shName(sp,t.by))}さんが決めた予定です</p>`:""}
+    ${sp.type==="group"?`<p class="tgs">誰と行くか選んでください</p><div class="tgm">${others.map(u=>`<label class="tgc"><input type="checkbox" data-tgw="${esc(u)}" ${sel.has(u)?"checked":""}>${shAv(sp,u)}${esc(shName(sp,u))}${x.who.includes(u)?"":"<small>（まだ行くにしていない）</small>"}</label>`).join("")}</div>`
+      :`<p class="tgs">${esc(shTitle(sp))}さんと一緒に行く予定にします</p>`}
     <label class="mlab" for="tgnote">備考（集合時間・場所、移動や宿など）</label>
     <textarea id="tgnote" rows="3" placeholder="例：17時に渋谷駅ハチ公前で集合。終わったらごはん">${t?esc(t.note||""):""}</textarea>
     ${iGo?"":`<p class="tgs warn">「一緒に行く」にすると、自分の予定にも「行く」が付きます</p>`}
-    <div class="btns"><button type="button" class="btn" data-tgsave="${esc(k)}">${t?"保存する":"一緒に行く"}</button>${t?`<button type="button" class="btn sub" data-tgdel="${esc(k)}">一緒に行くをやめる</button>`:""}</div></div>
+    <div class="btns"><button type="button" class="btn" data-tgsave="${esc(k)}">${t?"保存する":"一緒に行く"}</button>${t?`<button type="button" class="btn sub" data-tgdel="${esc(k)}">一緒に行くをやめる</button>`:""}</div></div>`:""}
    ${iGo?`<button type="button" class="shhide" data-shhide="${esc(k)}">${x.hidden?"このカレンダーで見せる":"このカレンダーでは自分の予定を見せない"}</button><p class="tgs">見せない設定は、このカレンダーの中だけです。自分の「行く」は変わりません</p>`:""}`;
+  sh.style.display="block"; document.getElementById("bg").style.display="block"; }
+function shInviteSheet(sp){ const link=shLink(sp); const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><h2>招待リンク</h2><p class="tgs">${sp.type==="group"?`「${esc(sp.name)}」に`:""}このリンクを友達に送ってください。開くと${sp.type==="group"?"グループに参加":"あなたと予定を共有"}できます。リンクを知っている人は誰でも参加できるので、送る相手に気をつけてください</p>
+   <div class="shlinkbox">${esc(link)}</div><div class="btns">${navigator.share?`<button type="button" class="btn" data-shshare="${esc(sp.id)}">リンクを送る</button>`:""}<button type="button" class="btn sub" data-shcopy="${esc(sp.id)}">コピーする</button></div>`;
+  sh.style.display="block"; document.getElementById("bg").style.display="block"; }
+function shNewSheet(){ const sh=document.getElementById("sheet");
+  sh.innerHTML=`<div class="grab"></div><h2>招待する</h2><div class="btns"><button type="button" class="btn" data-shnew="friend">👤 友達と共有する</button><button type="button" class="btn sub" data-shnew="group">👥 グループを作る</button></div><p class="tgs">グループは何人でも入れます（30人まで）。友達は1対1の共有です</p>`;
   sh.style.display="block"; document.getElementById("bg").style.display="block"; }
 const SH_INTRO=[["👥","友達・グループと予定を共有","招待リンクを送ると、友達やグループのみんなと「行く」ライブを1つのカレンダーで見られます"],
  ["✨","自分の予定は自動で入る","「行く」を付けたライブは、共有カレンダーに自動で入ります。あとから付けた分も自動で追加されます"],
@@ -858,29 +926,46 @@ function shIntro(){ const v=document.getElementById("shintro")||Object.assign(do
    <div class="btns"><button type="button" class="btn" data-shi="next">${last?"はじめる":"次へ"}</button>${last?"":`<button type="button" class="btn sub" data-shi="skip">スキップ</button>`}</div></div>`; v.style.display="flex"; }
 const _renderS=render;
 render=function(){ _renderS(); const S=tab==="share", el=document.getElementById("share"); if(el) el.style.display=S?"block":"none";
-  if(S){ document.getElementById("settings").style.display="none"; renderShare(); if(!shSt.intro){ shIntroI=0; shIntro(); } } };
+  if(S){ document.getElementById("settings").style.display="none"; renderShare(); if(!shSt.intro){ shIntroI=0; shIntro(); } }
+  shPushSoon(); };
 const _closeSheetS=closeSheet; closeSheet=function(){ _closeSheetS(); if(tab==="share") renderShare(); };
-document.addEventListener("click", ev=>{ const t=ev.target; if(!t.closest) return; const sp=SH_SPACES.find(x=>x.id===shSpace);
-  const st=(fn)=>{ ev.stopImmediatePropagation(); fn(); };
-  let b;
-  if(!sp&&(t.closest("[data-shhide],[data-shshow],[data-tgsave],[data-tgdel],[data-shk]"))) return;
-  if(b=t.closest("[data-shi]")) return st(()=>{ if(b.dataset.shi==="next"&&shIntroI<SH_INTRO.length-1){ shIntroI++; shIntro(); return; } shSt.intro=1; shSave(); document.getElementById("shintro").style.display="none"; });
-  if(b=t.closest("button[data-shsp]")) return st(()=>{ shSpace=b.dataset.shsp; shDay=""; renderShare(); });
-  if(b=t.closest("button[data-shmon]")) return st(()=>{ const [y,m]=shMon.split("-").map(Number); const d=new Date(Date.UTC(y,m-1+Number(b.dataset.shmon),1)); shMon=d.toISOString().slice(0,7); shDay=""; renderShare(); });
-  if(b=t.closest("button[data-shday]")) return st(()=>{ shDay=b.dataset.shday===shDay?"":b.dataset.shday; renderShare(); });
-  if(b=t.closest("button[data-shk]")) return st(()=>shOpen(b.dataset.shk));
-  if(b=t.closest("button[data-shinv]")) return st(()=>{ if(!SH_READY){ toast("友達とつながる仕組みは準備中です。使えるようになったらお知らせします"); return; } });
-  if(b=t.closest("button[data-shnick]")) return st(()=>{ const v=prompt("友達に見える名前（10文字まで）", shSt.nick||""); if(v===null) return; shSt.nick=guard(v.trim()).slice(0,10); shSave(); renderShare(); });
-  if(b=t.closest("button[data-open]")) return st(()=>{ const e=DATA.events.find(x=>key(x)===b.dataset.open); if(e) openSheet(e); });
-  if(b=t.closest("button[data-shshow]")) return st(()=>{ shSt.hide[sp.id]=(shSt.hide[sp.id]||[]).filter(k=>k!==b.dataset.shshow); shSave(); renderShare(); toast("このカレンダーで見せるようにしました"); });
-  if(b=t.closest("button[data-shhide]")) return st(()=>{ const k=b.dataset.shhide; const h=new Set(shSt.hide[sp.id]||[]); h.has(k)?h.delete(k):h.add(k); shSt.hide[sp.id]=[...h]; shSave(); toast(h.has(k)?"このカレンダーでは見せないようにしました":"このカレンダーで見せるようにしました"); closeSheet(); });
-  if(b=t.closest("button[data-tgsave]")) return st(()=>{ const k=b.dataset.tgsave; let w=sp.type==="group"?[...document.querySelectorAll("[data-tgw]")].filter(c=>c.checked).map(c=>c.dataset.tgw):sp.members.slice();
+document.addEventListener("click", async ev=>{ const t=ev.target; if(!t.closest) return; const sp=SH.spaces.find(x=>x.id===shSpace);
+  let b; const st=()=>ev.stopImmediatePropagation();
+  if(b=t.closest("[data-shi]")){ st(); if(b.dataset.shi==="next"&&shIntroI<SH_INTRO.length-1){ shIntroI++; shIntro(); return; } shSt.intro=1; shSave(); document.getElementById("shintro").style.display="none"; return; }
+  if(b=t.closest("button[data-shsp]")){ st(); shSpace=b.dataset.shsp; shDay=""; renderShare(); return; }
+  if(b=t.closest("button[data-shmon]")){ st(); const [y,m]=shMon.split("-").map(Number); shMon=new Date(Date.UTC(y,m-1+Number(b.dataset.shmon),1)).toISOString().slice(0,7); shDay=""; renderShare(); return; }
+  if(b=t.closest("button[data-shday]")){ st(); shDay=b.dataset.shday===shDay?"":b.dataset.shday; renderShare(); return; }
+  if(b=t.closest("button[data-shk]")){ st(); shOpen(b.dataset.shk); return; }
+  if(b=t.closest("button[data-open]")){ st(); const e=DATA.events.find(x=>key(x)===b.dataset.open); if(e) openSheet(e); return; }
+  if(b=t.closest("button[data-shretry]")){ st(); SH.state="idle"; shStart(); return; }
+  if(b=t.closest("button[data-shnick]")){ st(); const v=prompt("友達に見える名前（10文字まで）", shSt.nick||""); if(v===null) return; const n=guard(v.trim()).slice(0,10); if(!n) return;
+    shSt.nick=n; shSave(); renderShare(); if(shBE) SH.spaces.forEach(s=>shBE.rename(s.id).catch(e=>console.warn(e))); return; }
+  if(b=t.closest("button[data-shinv]")){ st(); if(!FB_CONFIG&&!shBE){ toast("友達とつながる仕組みは準備中です。使えるようになったらお知らせします"); return; }
+    if(!(await shAskNick())) return; if(!shBE){ await shStart(); if(!shBE) return; } shNewSheet(); return; }
+  if(b=t.closest("button[data-shnew]")){ st(); const type=b.dataset.shnew; let name="";
+    if(type==="group"){ const v=prompt("グループの名前（20文字まで）",""); if(v===null) return; name=guard(v.trim()).slice(0,20); if(!name){ toast("グループの名前を入れてください"); return; } }
+    try{ const code=shCode(); const id=await shBE.create(type,name,code); shSt.on=1; shSave(); shSpace=id;
+      shInviteSheet({id,type,name,invite:code}); }catch(e){ console.warn(e); toast("作れませんでした。電波のよいところで、もう一度ためしてください"); } return; }
+  if(b=t.closest("button[data-shlink]")){ st(); const s=SH.spaces.find(x=>x.id===b.dataset.shlink); if(s) shInviteSheet(s); return; }
+  if(b=t.closest("button[data-shshare]")){ st(); const s=SH.spaces.find(x=>x.id===b.dataset.shshare)||{id:b.dataset.shshare,invite:(SH.spaces.find(x=>x.id===b.dataset.shshare)||{}).invite};
+    const link=document.querySelector(".shlinkbox")?.textContent||shLink(s); try{ await navigator.share({title:"ライブ予定帳",text:"ライブ予定帳で、行くライブを共有しよう",url:link}); }catch(e){} return; }
+  if(b=t.closest("button[data-shcopy]")){ st(); const link=document.querySelector(".shlinkbox")?.textContent||""; try{ await navigator.clipboard.writeText(link); toast("コピーしました"); }catch(e){ toast("コピーできませんでした。リンクを長押ししてコピーしてください"); } return; }
+  if(b=t.closest("button[data-shleave]")){ st(); if(!confirm("共有をやめますか？（相手のカレンダーから、あなたの予定が消えます）")) return;
+    try{ await shBE.leave(b.dataset.shleave); delete shSt.pushed[b.dataset.shleave]; shSave(); toast("共有をやめました"); }catch(e){ toast("できませんでした。もう一度ためしてください"); } return; }
+  if(!sp) return;
+  if(b=t.closest("button[data-shshow]")){ st(); shSt.hide[sp.id]=(shSt.hide[sp.id]||[]).filter(k=>k!==b.dataset.shshow); shSave(); shPushSoon(); renderShare(); toast("このカレンダーで見せるようにしました"); return; }
+  if(b=t.closest("button[data-shhide]")){ st(); const k=b.dataset.shhide; const h=new Set(shSt.hide[sp.id]||[]); h.has(k)?h.delete(k):h.add(k); shSt.hide[sp.id]=[...h]; shSave(); shPushSoon(); toast(h.has(k)?"このカレンダーでは見せないようにしました":"このカレンダーで見せるようにしました"); closeSheet(); return; }
+  if(b=t.closest("button[data-tgsave]")){ st(); const k=b.dataset.tgsave; const others=(sp.members||[]).filter(u=>u!==SH.uid);
+    const w=sp.type==="group"?[...document.querySelectorAll("[data-tgw]")].filter(c=>c.checked).map(c=>c.dataset.tgw):others;
     if(!w.length){ toast("一緒に行く人を選んでください"); return; }
     const note=guard((document.getElementById("tgnote").value||"").slice(0,500));
-    shSt.tog[shTogKey(sp,k)]={with:w,note,at:Date.now()}; if(!going.has(k)){ going.add(k); save(); }
-    const h=new Set(shSt.hide[sp.id]||[]); h.delete(k); shSt.hide[sp.id]=[...h]; shSave(); toast("一緒に行く予定にしました"); closeSheet(); });
-  if(b=t.closest("button[data-tgdel]")) return st(()=>{ delete shSt.tog[shTogKey(sp,b.dataset.tgdel)]; shSave(); toast("一緒に行くをやめました（自分の「行く」はそのままです）"); closeSheet(); });
+    if(!going.has(k)){ going.add(k); save(); }
+    const h=new Set(shSt.hide[sp.id]||[]); h.delete(k); shSt.hide[sp.id]=[...h]; shSave(); shPushSoon();
+    try{ await shBE.setTog(sp.id,k,{with:w,note}); toast("一緒に行く予定にしました"); closeSheet(); }catch(e){ toast("保存できませんでした。もう一度ためしてください"); } return; }
+  if(b=t.closest("button[data-tgdel]")){ st(); try{ await shBE.setTog(sp.id,b.dataset.tgdel,null); toast("一緒に行くをやめました（自分の「行く」はそのままです）"); closeSheet(); }catch(e){ toast("できませんでした。もう一度ためしてください"); } return; }
 }, true);
+// 共有を使ったことがある端末と、招待リンクから開いたときだけ、保存場所につなぐ
+if(FB_CONFIG&&(shSt.on||/[?&]join=/.test(location.search))) setTimeout(shStart,300);
 
 /* ===== チェキを「誰と撮ったか」で残す ===== */
 // 記録の形：memos[k].ck = {メンバーの名前: 枚数}。合計は c にも入れる（前の記録・引き継ぎコードと合わせるため）
