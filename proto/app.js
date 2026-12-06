@@ -778,7 +778,9 @@ renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); con
 // 友達・グループの「行く」予定は、ネット上の保存場所（Firebase）でやりとりする
 // FB_CONFIG が空のあいだは「準備中」と表示する。架空の友達は入れない（2026-12-06）
 // 見せない設定はこの端末に保存し、見せない予定は最初から送らない（相手には届かない）
-const FB_CONFIG=null; // Firebase の公開用の設定（そうたさんのプロジェクト）をここに入れる
+// Firebase の公開用の設定（プロジェクト live-yoteicho。アプリの中に書く前提の値で、秘密の鍵ではない）
+const FB_CONFIG={apiKey:"AIzaSyCXHJxyQp_d-DKhKGvxpmEZtE3YuBiXZeA",authDomain:"live-yoteicho.firebaseapp.com",projectId:"live-yoteicho",
+  storageBucket:"live-yoteicho.firebasestorage.app",messagingSenderId:"1028880394462",appId:"1:1028880394462:web:8baea5b8bd0aaeb0b0ba4f"};
 const FB_VER="10.12.2";
 const SH_COLORS=["#3B82F6","#10B981","#F59E0B","#8B5CF6","#EF4444","#06B6D4","#84CC16","#EC4899"];
 let shSt={}; try{ shSt=JSON.parse(LS.getItem("sharemock")||"{}"); }catch(e){}
