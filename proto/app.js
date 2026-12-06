@@ -799,7 +799,7 @@ async function shFirebase(){
   const {collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,arrayUnion,arrayRemove,serverTimestamp,deleteField}=F;
   return { uid,
     watchSpaces:cb=>onSnapshot(query(collection(db,"spaces"),where("members","array-contains",uid)),s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),shFail),
-    watchSub:(sid,name,cb)=>onSnapshot(collection(db,"spaces",sid,name),s=>{ const o={}; s.docs.forEach(d=>o[d.id]=d.data()); cb(o); },e=>console.warn("share sub",e)),
+    watchSub:(sid,name,cb,onErr)=>onSnapshot(collection(db,"spaces",sid,name),s=>{ const o={}; s.docs.forEach(d=>o[d.id]=d.data()); cb(o); },e=>{ console.warn("share sub",e); onErr&&onErr(e); }),
     create:async(type,name,code)=>{ const r=doc(collection(db,"spaces")); await setDoc(r,{type,name,owner:uid,members:[uid],names:{[uid]:shSt.nick},invite:code,at:serverTimestamp()}); return r.id; },
     join:(sid,code)=>updateDoc(doc(db,"spaces",sid),{members:arrayUnion(uid),["names."+uid]:shSt.nick,joinCode:code}),
     leave:sid=>updateDoc(doc(db,"spaces",sid),{members:arrayRemove(uid),["names."+uid]:deleteField()}),
@@ -815,13 +815,19 @@ async function shUseBackend(be){
     SH.spaces=list.filter(s=>(s.members||[]).includes(SH.uid));
     const ids=new Set(SH.spaces.map(s=>s.id));
     Object.keys(SH.subs).forEach(id=>{ if(!ids.has(id)){ SH.subs[id].forEach(f=>{ try{ f&&f(); }catch(e){} }); delete SH.subs[id]; } });
-    SH.spaces.forEach(s=>{ if(SH.subs[s.id]) return;
-      SH.subs[s.id]=[be.watchSub(s.id,"going",o=>{ SH.going[s.id]=o; if(tab==="share") renderShare(); }),
-                     be.watchSub(s.id,"tog",o=>{ SH.tog[s.id]=o; if(tab==="share") renderShare(); })]; });
+    SH.spaces.forEach(s=>{ if(!SH.subs[s.id]) shAttach(s.id,0); });
     if(!SH.spaces.find(s=>s.id===shSpace)) shSpace=SH.spaces[0]?SH.spaces[0].id:"";
     shPushSoon(); if(tab==="share") renderShare();
   });
   await shJoinFromLink();
+}
+// グループの中身（行く・一緒に行く）を読み始める。作った直後は保存場所への反映が間に合わず断られることがあるので、少し待ってやり直す
+function shAttach(id,tries){
+  let failed=false;
+  const retry=()=>{ if(failed) return; failed=true; (SH.subs[id]||[]).forEach(f=>{ try{ f&&f(); }catch(e){} }); delete SH.subs[id];
+    if(tries<6&&SH.spaces.find(x=>x.id===id)) setTimeout(()=>{ if(!SH.subs[id]&&SH.spaces.find(x=>x.id===id)) shAttach(id,tries+1); },1500*(tries+1)); };
+  SH.subs[id]=[shBE.watchSub(id,"going",o=>{ SH.going[id]=o; if(tab==="share") renderShare(); },retry),
+               shBE.watchSub(id,"tog",o=>{ SH.tog[id]=o; if(tab==="share") renderShare(); },retry)];
 }
 async function shStart(){
   if(!FB_CONFIG||SH.state==="connecting"||SH.state==="ready") return;
