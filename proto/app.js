@@ -794,13 +794,16 @@ function shCode(){ const a=new Uint8Array(15); crypto.getRandomValues(a); return
 async function shFirebase(){
   const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
   const [A,U,F]=await Promise.all([import(base+"firebase-app.js"),import(base+"firebase-auth.js"),import(base+"firebase-firestore.js")]);
-  const app=A.initializeApp(FB_CONFIG), auth=U.getAuth(app), db=F.getFirestore(app);
+  const app=A.initializeApp(FB_CONFIG), auth=U.getAuth(app);
+  // 端末に控えを残して、次に開いたときはすぐ表示する（使えないブラウザでは控えなしで動く）
+  let db; try{ db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})}); }catch(e){ db=F.getFirestore(app); }
   const uid=await new Promise((res,rej)=>{ const off=U.onAuthStateChanged(auth,u=>{ if(u){ off(); res(u.uid); } }); U.signInAnonymously(auth).catch(rej); });
   const {collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,arrayUnion,arrayRemove,serverTimestamp,deleteField}=F;
   return { uid,
     watchSpaces:cb=>onSnapshot(query(collection(db,"spaces"),where("members","array-contains",uid)),s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),shFail),
     watchSub:(sid,name,cb,onErr)=>onSnapshot(collection(db,"spaces",sid,name),s=>{ const o={}; s.docs.forEach(d=>o[d.id]=d.data()); cb(o); },e=>{ console.warn("share sub",e); onErr&&onErr(e); }),
-    create:async(type,name,code)=>{ const r=doc(collection(db,"spaces")); await setDoc(r,{type,name,owner:uid,members:[uid],names:{[uid]:shSt.nick},invite:code,at:serverTimestamp()}); return r.id; },
+    // 招待リンクはすぐ出す（保存場所への書き込みは後ろで続ける。done で書き終わりを待てる）
+    create:(type,name,code)=>{ const r=doc(collection(db,"spaces")); const done=setDoc(r,{type,name,owner:uid,members:[uid],names:{[uid]:shSt.nick},invite:code,at:serverTimestamp()}); return {id:r.id,done}; },
     join:(sid,code)=>updateDoc(doc(db,"spaces",sid),{members:arrayUnion(uid),["names."+uid]:shSt.nick,joinCode:code}),
     leave:sid=>updateDoc(doc(db,"spaces",sid),{members:arrayRemove(uid),["names."+uid]:deleteField()}),
     rename:sid=>updateDoc(doc(db,"spaces",sid),{["names."+uid]:shSt.nick}),
@@ -825,21 +828,24 @@ async function shUseBackend(be){
 function shAttach(id,tries){
   let failed=false;
   const retry=()=>{ if(failed) return; failed=true; (SH.subs[id]||[]).forEach(f=>{ try{ f&&f(); }catch(e){} }); delete SH.subs[id];
-    if(tries<6&&SH.spaces.find(x=>x.id===id)) setTimeout(()=>{ if(!SH.subs[id]&&SH.spaces.find(x=>x.id===id)) shAttach(id,tries+1); },1500*(tries+1)); };
+    if(tries<6&&SH.spaces.find(x=>x.id===id)) setTimeout(()=>{ if(!SH.subs[id]&&SH.spaces.find(x=>x.id===id)) shAttach(id,tries+1); },600*(tries+1)); };
   SH.subs[id]=[shBE.watchSub(id,"going",o=>{ SH.going[id]=o; if(tab==="share") renderShare(); },retry),
                shBE.watchSub(id,"tog",o=>{ SH.tog[id]=o; if(tab==="share") renderShare(); },retry)];
 }
-async function shStart(){
-  if(!FB_CONFIG||SH.state==="connecting"||SH.state==="ready") return;
+let shStarting=null;
+function shStart(){
+  if(!FB_CONFIG||SH.state==="ready") return Promise.resolve();
+  if(shStarting&&SH.state==="connecting") return shStarting;
   SH.state="connecting"; if(tab==="share") renderShare();
-  try{ await shUseBackend(await shFirebase()); }catch(e){ shFail(e); }
+  shStarting=(async()=>{ try{ await shUseBackend(await shFirebase()); }catch(e){ shFail(e); } })();
+  return shStarting;
 }
 // 友達に送る「行く」：今日以降の予定だけ。見せない設定にしたものは送らない
 function shVisible(sid){ const hide=new Set(shSt.hide[sid]||[]); return [...going].filter(k=>{ const d=k.split("|")[1]||""; return d>=TODAY&&!hide.has(k); }).sort(); }
 let shPushT=0;
 function shPushSoon(){ if(!shBE) return; clearTimeout(shPushT); shPushT=setTimeout(()=>{
   SH.spaces.forEach(s=>{ const keys=shVisible(s.id), j=JSON.stringify(keys); if(shSt.pushed[s.id]===j) return;
-    shBE.setGoing(s.id,keys).then(()=>{ shSt.pushed[s.id]=j; shSave(); }).catch(e=>console.warn("share push",e)); }); },800); }
+    shSt.pushed[s.id]=j; shSave(); shBE.setGoing(s.id,keys).catch(e=>{ console.warn("share push",e); delete shSt.pushed[s.id]; shSave(); }); }); },250); }
 async function shAskNick(){ if(shSt.nick) return true; const v=prompt("友達に見える名前を決めてください（10文字まで）",""); if(v===null) return false;
   const n=guard(v.trim()).slice(0,10); if(!n){ toast("名前を入れてください"); return false; } shSt.nick=n; shSave(); return true; }
 async function shJoinFromLink(){
@@ -867,7 +873,7 @@ function renderShare(){
   const top=`<div class="shtop"><div><small>あなたの名前（友達に見える名前）</small><b>${shSt.nick?esc(shSt.nick):"未設定"}</b> <button type="button" class="shnm" data-shnick="1">${shSt.nick?"変える":"決める"}</button></div><button type="button" class="btn sub" data-shinv="1">＋ 招待する</button></div>`;
   const mineList=()=>{ const mine=DATA.events.filter(e=>e.d>=TODAY&&going.has(key(e))).sort((a,b)=>a.d.localeCompare(b.d));
     return `<div class="rmon">友達に共有される予定（あなたの「行く」・${mine.length}件）</div>`+(mine.length?mine.map(e=>`<button type="button" class="shrow" data-open="${esc(key(e))}">${datePlate(e.d)}<span class="sb"><span class="gp" style="--c:${color(e.g)}">${esc(e.g)}</span><b>${esc(cleanTitle(e.t))}</b>${e.v?`<small>${esc(e.v)}</small>`:""}</span></button>`).join(""):'<div class="empty small">「行く」を付けたライブが、ここに自動で入ります</div>'); };
-  if(SH.state==="connecting"){ el.innerHTML=top+'<div class="empty small">つないでいます…</div>'; return; }
+  if(SH.state==="connecting"&&!SH.spaces.length&&shSt.on){ el.innerHTML=top+'<div class="empty small">読み込んでいます…</div>'; return; }
   if(SH.state==="error"){ el.innerHTML=top+`<div class="emptyc"><div class="ei">⚠️</div><b>友達の予定を読み込めませんでした</b><p>電波のよいところで、もう一度ためしてください</p><button type="button" class="btn" data-shretry="1">もう一度つなぐ</button></div>`; return; }
   if(!SH.spaces.length){
     el.innerHTML=top+`<div class="emptyc"><div class="ei">👥</div><b>まだ友達・グループがいません</b><p>${FB_CONFIG?"「＋ 招待する」から招待リンクを作って、友達に送ってください。":"友達とつながる仕組みは準備中です。"}<br>つながると、ここに共有カレンダーが出ます</p></div>`+mineList()
@@ -934,7 +940,8 @@ function shIntro(){ const v=document.getElementById("shintro")||Object.assign(do
    <div class="btns"><button type="button" class="btn" data-shi="next">${last?"はじめる":"次へ"}</button>${last?"":`<button type="button" class="btn sub" data-shi="skip">スキップ</button>`}</div></div>`; v.style.display="flex"; }
 const _renderS=render;
 render=function(){ _renderS(); const S=tab==="share", el=document.getElementById("share"); if(el) el.style.display=S?"block":"none";
-  if(S){ document.getElementById("settings").style.display="none"; renderShare(); if(!shSt.intro){ shIntroI=0; shIntro(); } }
+  if(S){ document.getElementById("settings").style.display="none"; renderShare(); if(!shSt.intro){ shIntroI=0; shIntro(); }
+    if(FB_CONFIG&&SH.state==="idle") shStart(); } // ともだちを開いたら、先につないでおく（招待リンクを早く作れるように）
   shPushSoon(); };
 const _closeSheetS=closeSheet; closeSheet=function(){ _closeSheetS(); if(tab==="share") renderShare(); };
 document.addEventListener("click", async ev=>{ const t=ev.target; if(!t.closest) return; const sp=SH.spaces.find(x=>x.id===shSpace);
@@ -949,11 +956,13 @@ document.addEventListener("click", async ev=>{ const t=ev.target; if(!t.closest)
   if(b=t.closest("button[data-shnick]")){ st(); const v=prompt("友達に見える名前（10文字まで）", shSt.nick||""); if(v===null) return; const n=guard(v.trim()).slice(0,10); if(!n) return;
     shSt.nick=n; shSave(); renderShare(); if(shBE) SH.spaces.forEach(s=>shBE.rename(s.id).catch(e=>console.warn(e))); return; }
   if(b=t.closest("button[data-shinv]")){ st(); if(!FB_CONFIG&&!shBE){ toast("友達とつながる仕組みは準備中です。使えるようになったらお知らせします"); return; }
-    if(!(await shAskNick())) return; if(!shBE){ await shStart(); if(!shBE) return; } shNewSheet(); return; }
+    if(!(await shAskNick())) return; shNewSheet(); if(!shBE) shStart(); return; }
   if(b=t.closest("button[data-shnew]")){ st(); const type=b.dataset.shnew; let name="";
     if(type==="group"){ const v=prompt("グループの名前（20文字まで）",""); if(v===null) return; name=guard(v.trim()).slice(0,20); if(!name){ toast("グループの名前を入れてください"); return; } }
-    try{ const code=shCode(); const id=await shBE.create(type,name,code); shSt.on=1; shSave(); shSpace=id;
-      shInviteSheet({id,type,name,invite:code}); }catch(e){ console.warn(e); toast("作れませんでした。電波のよいところで、もう一度ためしてください"); } return; }
+    if(!shBE){ b.disabled=true; b.textContent="つないでいます…"; await shStart(); if(!shBE){ toast("つながりませんでした。電波のよいところで、もう一度ためしてください"); closeSheet(); return; } }
+    try{ const code=shCode(); const {id,done}=shBE.create(type,name,code); shSt.on=1; shSave(); shSpace=id;
+      shInviteSheet({id,type,name,invite:code});
+      done.catch(e=>{ console.warn(e); toast("作れませんでした。電波のよいところで、もう一度ためしてください"); }); }catch(e){ console.warn(e); toast("作れませんでした。電波のよいところで、もう一度ためしてください"); } return; }
   if(b=t.closest("button[data-shlink]")){ st(); const s=SH.spaces.find(x=>x.id===b.dataset.shlink); if(s) shInviteSheet(s); return; }
   if(b=t.closest("button[data-shshare]")){ st(); const s=SH.spaces.find(x=>x.id===b.dataset.shshare)||{id:b.dataset.shshare,invite:(SH.spaces.find(x=>x.id===b.dataset.shshare)||{}).invite};
     const link=document.querySelector(".shlinkbox")?.textContent||shLink(s); try{ await navigator.share({title:"ライブ予定帳",text:"ライブ予定帳で、行くライブを共有しよう",url:link}); }catch(e){} return; }
