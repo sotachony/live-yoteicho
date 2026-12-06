@@ -775,6 +775,20 @@ renderMy=function(){ _renderMyImp(); const my=document.getElementById("my"); con
   sh.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest(".grab")) closeSheet(); });
 })();
 
+/* ===== 予定の詳しい画面に「出演グループ」（同じ日の同じイベントに出るHEROINESのグループ） ===== */
+function lineupOf(e){ const c=clusters(DATA.events.filter(x=>x.d===e.d)).find(c=>c.evs.includes(e)); return c?c.evs:[e]; }
+function lineupHtml(e){
+  const evs=lineupOf(e); const gs=[...new Set(evs.map(x=>x.g))]; if(gs.length<2) return "";
+  const rows=evs.filter((x,i)=>evs.findIndex(y=>y.g===x.g)===i).map(x=>{ const [s,en]=span(x); const me=x===e;
+    return `<button type="button" class="lu${me?" me":""}" data-lu="${DATA.events.indexOf(x)}"><span class="lut">${s?esc(s)+(en?"〜"+esc(en):""):"時間未定"}</span>${gpill(x.g)}${going.has(key(x))?'<span class="mk go">✓ 行く</span>':''}${oshi.has(x.g)?'<span class="lus">推し</span>':''}${me?'<span class="lun">この予定</span>':'<span class="lua">›</span>'}</button>`; }).join("");
+  return `<div class="lubox"><div class="luh">🎤 出演グループ <small>${gs.length}組（HEROINESのグループのみ）</small></div>${rows}</div>`;
+}
+const _openSheetLU=openSheet;
+openSheet=function(e){ _openSheetLU(e); const sh=document.getElementById("sheet"); const h=lineupHtml(e); if(!h) return;
+  const at=sh.querySelector(".btns")||sh.querySelector(".mbox"); if(at) at.insertAdjacentHTML("beforebegin",h); else sh.insertAdjacentHTML("beforeend",h); };
+document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-lu]"); if(!b) return; ev.stopImmediatePropagation();
+  const x=DATA.events[+b.dataset.lu]; if(x&&!b.classList.contains("me")){ openSheet(x); document.getElementById("sheet").scrollTop=0; } }, true);
+
 /* ===== ともだち（共有） ===== */
 // 友達・グループの「行く」予定は、ネット上の保存場所（Firebase）でやりとりする
 // FB_CONFIG が空のあいだは「準備中」と表示する。架空の友達は入れない（2026-12-06）
