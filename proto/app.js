@@ -134,8 +134,9 @@ function render(){
 }
 // 公式の投稿・公式カレンダーへのリンク（写真などは公式で見てもらう）
 function officialLink(e){
+  if(e.l2&&e.lf) e={...e,l:e.l2,lk:"post"}; // 自分の告知に画像がないときは、同じイベントのほかのグループの告知へ
   if(!e.l||!/^https:\/\/(x\.com|twitter\.com|timetreeapp\.com)\//.test(e.l)) return "";
-  const label=e.lk==="post"?"公式の投稿を見る（写真・詳細）":e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
+  const label=e.lk==="post"?(e.lf?`${e.lf}の告知を見る（写真・詳細）`:"公式の投稿を見る（写真・詳細）"):e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
   return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
 }
 // チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
@@ -788,7 +789,8 @@ openSheet=function(e){ _openSheetLU(e); const sh=document.getElementById("sheet"
 // 公式の画像（フライヤーなど）を予定の詳しい画面に出す。タップで大きく見られる
 function officialImgs(e){ const im=(e.im||[]).filter(u=>/^https:\/\/pbs\.twimg\.com\//.test(u)); if(!im.length) return "";
   const q=(u,n)=>u+(u.includes("?")?"&":"?")+"name="+n;
-  return `<div class="oimbox"><div class="luh">🖼 公式の画像 <small>タップで大きく見られます</small></div><div class="oims">${im.map(u=>`<img src="${esc(q(u,"small"))}" data-view="${esc(q(u,"large"))}" alt="公式の画像" loading="lazy">`).join("")}</div></div>`; }
+  const from=e.imf&&e.imf.length?`<small>（${e.imf.map(esc).join("・")}の告知より）</small>`:"";
+  return `<div class="oimbox"><div class="luh">🖼 公式の画像 ${from}<small>タップで大きく見られます</small></div><div class="oims">${im.map(u=>`<img src="${esc(q(u,"small"))}" data-view="${esc(q(u,"large"))}" alt="公式の画像" loading="lazy">`).join("")}</div></div>`; }
 const _openSheetIM=openSheet;
 openSheet=function(e){ _openSheetIM(e); const sh=document.getElementById("sheet"); const h=officialImgs(e); if(!h) return;
   const at=sh.querySelector(".tks")||sh.querySelector(".lubox")||sh.querySelector(".btns"); if(at) at.insertAdjacentHTML("beforebegin",h); else sh.insertAdjacentHTML("beforeend",h); };
