@@ -785,6 +785,13 @@ function lineupHtml(e){
 const _openSheetLU=openSheet;
 openSheet=function(e){ _openSheetLU(e); const sh=document.getElementById("sheet"); const h=lineupHtml(e); if(!h) return;
   const at=sh.querySelector(".btns")||sh.querySelector(".mbox"); if(at) at.insertAdjacentHTML("beforebegin",h); else sh.insertAdjacentHTML("beforeend",h); };
+// 公式の画像（フライヤーなど）を予定の詳しい画面に出す。タップで大きく見られる
+function officialImgs(e){ const im=(e.im||[]).filter(u=>/^https:\/\/pbs\.twimg\.com\//.test(u)); if(!im.length) return "";
+  const q=(u,n)=>u+(u.includes("?")?"&":"?")+"name="+n;
+  return `<div class="oimbox"><div class="luh">🖼 公式の画像 <small>タップで大きく見られます</small></div><div class="oims">${im.map(u=>`<img src="${esc(q(u,"small"))}" data-view="${esc(q(u,"large"))}" alt="公式の画像" loading="lazy">`).join("")}</div></div>`; }
+const _openSheetIM=openSheet;
+openSheet=function(e){ _openSheetIM(e); const sh=document.getElementById("sheet"); const h=officialImgs(e); if(!h) return;
+  const at=sh.querySelector(".tks")||sh.querySelector(".lubox")||sh.querySelector(".btns"); if(at) at.insertAdjacentHTML("beforebegin",h); else sh.insertAdjacentHTML("beforeend",h); };
 document.addEventListener("click", ev=>{ const b=ev.target.closest&&ev.target.closest("button[data-lu]"); if(!b) return; ev.stopImmediatePropagation();
   const x=DATA.events[+b.dataset.lu]; if(x&&!b.classList.contains("me")){ openSheet(x); document.getElementById("sheet").scrollTop=0; } }, true);
 
