@@ -136,7 +136,7 @@ function render(){
 function officialLink(e){
   if(e.l2&&e.lf) e={...e,l:e.l2,lk:"post"}; // 自分の告知に画像がないときは、同じイベントのほかのグループの告知へ
   if(!e.l||!/^https:\/\/(x\.com|twitter\.com|timetreeapp\.com)\//.test(e.l)) return "";
-  const label=e.lk==="post"?(e.lf?`${e.lf}の告知を見る（写真・詳細）`:"公式の投稿を見る（写真・詳細）"):e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
+  const label=e.lk==="post"?(e.lf?"イベント詳細を見る":"公式の投稿を見る（写真・詳細）"):e.lk==="cal"?"公式カレンダーを見る":"公式Xを見る";
   return `<a class="olink" href="${esc(e.l)}" target="_blank" rel="noopener"><span>${label}</span><span aria-hidden="true">↗</span></a>`;
 }
 // チケットサイトへのボタン（公式の投稿に貼られていたリンクから。サイト名つき）
