@@ -443,16 +443,19 @@ function state(e){ if(e.d!==TODAY) return ""; const [s,en]=span(e).map(toMin); c
 function cleanTitle(t){ let s=String(t||"").trim();
   s=s.replace(/^(20\d\d\s*[.\/\-年]\s*)?\d{1,2}\s*[.\/\-月]\s*\d{1,2}\s*日?\s*(\((?:[日月火水木金土]|Sun|Mon|Tue|Wed|Thu|Fri|Sat)\.?\)|(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day)?\.?|[日月火水木金土]曜?日?)?\s*/,"");
   if(/^.{3,}[@＠]/.test(s)) s=s.replace(/\s*[@＠][^@＠]*$/,"");
+  s=s.replace(/^[\p{Extended_Pictographic}\u200d\ufe0f\s]+/u,""); // 頭の絵文字（🐙など。地域は別に表示する）
   s=s.replace(/^『([^』]+)』$/,"$1").replace(/^「([^」]+)」$/,"$1");
   return s.trim()||String(t||""); }
-const nk=s=>String(s||"").toLowerCase().normalize("NFKC").replace(/[\s~〜\-－_・!！?？。、.,'"『』「」()（）\[\]【】]/g,"");
+// 比べるための形。絵文字（🐙🗼🍤🚄など）も外す（同じイベントが「🐙 〜」と「〜」に分かれないように。2026-12-11）
+const nk=s=>String(s||"").toLowerCase().normalize("NFKC").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu,"").replace(/[\s~〜\-－_・!！?？。、.,'"『』「」()（）\[\]【】]/g,"");
 // 同じ日の同じ会場・同じイベントを1つにまとめる
 function clusters(evs){
   const out=[];
   for(const e of evs){ const vk=nk(e.v), tk=nk(cleanTitle(e.t));
-    let c=out.find(c=>(vk&&c.vk===vk)||(tk.length>=4&&c.tks.has(tk)));
-    if(!c){ c={vk,tks:new Set(),evs:[]}; out.push(c); }
-    c.evs.push(e); if(tk) c.tks.add(tk); if(!c.vk&&vk) c.vk=vk; }
+    // 同じ会場なら同じイベント。名前が同じでも、会場がはっきり違うものは別のイベント（同じ日の東京と大阪など）
+    let c=out.find(c=>vk&&c.vks.has(vk)) || out.find(c=>tk.length>=4&&c.tks.has(tk)&&(!vk||!c.vks.size));
+    if(!c){ c={vks:new Set(),tks:new Set(),evs:[]}; out.push(c); }
+    c.evs.push(e); if(tk) c.tks.add(tk); if(vk) c.vks.add(vk); }
   const st=e=>toMin(span(e)[0])??9999;
   out.forEach(c=>c.evs.sort((a,b)=>st(a)-st(b)));
   return out.sort((a,b)=>st(a.evs[0])-st(b.evs[0]));
