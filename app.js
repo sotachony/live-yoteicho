@@ -444,16 +444,19 @@ function state(e){ if(e.d!==TODAY) return ""; const [s,en]=span(e).map(toMin); c
 function cleanTitle(t){ let s=String(t||"").trim();
   s=s.replace(/^(20\d\d\s*[.\/\-年]\s*)?\d{1,2}\s*[.\/\-月]\s*\d{1,2}\s*日?\s*(\((?:[日月火水木金土]|Sun|Mon|Tue|Wed|Thu|Fri|Sat)\.?\)|(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day)?\.?|[日月火水木金土]曜?日?)?\s*/,"");
   if(/^.{3,}[@＠]/.test(s)) s=s.replace(/\s*[@＠][^@＠]*$/,"");
+  s=s.replace(/^[\p{Extended_Pictographic}\u200d\ufe0f\s]+/u,""); // 頭の絵文字（🐙など。地域は別に表示する）
   s=s.replace(/^『([^』]+)』$/,"$1").replace(/^「([^」]+)」$/,"$1");
   return s.trim()||String(t||""); }
-const nk=s=>String(s||"").toLowerCase().normalize("NFKC").replace(/[\s~〜\-－_・!！?？。、.,'"『』「」()（）\[\]【】]/g,"");
+// 比べるための形。絵文字（🐙🗼🍤🚄など）も外す（同じイベントが「🐙 〜」と「〜」に分かれないように。2026-12-11）
+const nk=s=>String(s||"").toLowerCase().normalize("NFKC").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu,"").replace(/[\s~〜\-－_・!！?？。、.,'"『』「」()（）\[\]【】]/g,"");
 // 同じ日の同じ会場・同じイベントを1つにまとめる
 function clusters(evs){
   const out=[];
   for(const e of evs){ const vk=nk(e.v), tk=nk(cleanTitle(e.t));
-    let c=out.find(c=>(vk&&c.vk===vk)||(tk.length>=4&&c.tks.has(tk)));
-    if(!c){ c={vk,tks:new Set(),evs:[]}; out.push(c); }
-    c.evs.push(e); if(tk) c.tks.add(tk); if(!c.vk&&vk) c.vk=vk; }
+    // 同じ会場なら同じイベント。名前が同じでも、会場がはっきり違うものは別のイベント（同じ日の東京と大阪など）
+    let c=out.find(c=>vk&&c.vks.has(vk)) || out.find(c=>tk.length>=4&&c.tks.has(tk)&&(!vk||!c.vks.size));
+    if(!c){ c={vks:new Set(),tks:new Set(),evs:[]}; out.push(c); }
+    c.evs.push(e); if(tk) c.tks.add(tk); if(vk) c.vks.add(vk); }
   const st=e=>toMin(span(e)[0])??9999;
   out.forEach(c=>c.evs.sort((a,b)=>st(a)-st(b)));
   return out.sort((a,b)=>st(a.evs[0])-st(b.evs[0]));
@@ -733,7 +736,18 @@ function importantItems(){
     e.k.forEach(t=>{ if(t.u>=now) out.push({kind:"dl",e,t,mine,sort:"0"+t.u}); });
     if((going.has(k)||watch.has(k))&&e.d>=TODAY) (e.up||[]).forEach(u=>{ if(u.at>=addDays(TODAY,-7)) out.push({kind:"up",e,u,mine,sort:"1"+e.d}); });
   });
-  return out.sort((a,b)=>a.sort<b.sort?-1:1);
+  // 同じイベントの同じ締切（グループごとに告知が出ているもの）は1件にまとめる（2026-12-10）
+  const merged=[], seenKey={};
+  out.sort((a,b)=>a.sort<b.sort?-1:1).forEach(x=>{
+    if(x.kind!=="dl"){ merged.push(x); return; }
+    // 締切の種類（FC先行・一般販売など）が同じものだけまとめる。「チケット」「受付」などの言い方の違いは同じとみなす
+    const w=String(x.t.w||"").replace(/チケット|受付|の締切|締切|応募|[（(][^）)]*[）)]|[^\p{L}\p{N}]/gu,"").toLowerCase();
+    const k=x.e.d+"|"+cleanTitle(x.e.t).replace(/[^\p{L}\p{N}]/gu,"").toLowerCase()+"|"+x.t.u+"|"+w;
+    const m=seenKey[k];
+    if(m){ if(!m.gs.includes(x.e.g)) m.gs.push(x.e.g); const rank={"行く予定":3,"注目":2,"推し":1}; if(rank[x.mine]>rank[m.mine]) m.mine=x.mine; return; }
+    x.gs=[x.e.g]; seenKey[k]=x; merged.push(x);
+  });
+  return merged;
 }
 function dueLabel(u){ const d=u.slice(0,10); const diff=Math.round((Date.UTC(parse(d).y,parse(d).m-1,parse(d).d)-Date.UTC(parse(TODAY).y,parse(TODAY).m-1,parse(TODAY).d))/864e5);
   return diff<=0?["今日まで","hot"]:diff===1?["明日まで","hot"]:diff<=3?[`あと${diff}日`,"warm"]:[`あと${diff}日`,""]; }
@@ -741,7 +755,7 @@ function importantHtml(){
   const items=importantItems(); if(!items.length) return "";
   const row=x=>{ const i=DATA.events.indexOf(x.e);
     if(x.kind==="dl"){ const [lab,cls]=dueLabel(x.t.u);
-      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}${x.e.v?`・${esc(x.e.v)}`:""}</small><small>${esc(x.t.w)}：${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで${(x.e.tx||[]).length?`（${esc(x.e.tx[0].n)}）`:""}</small></span><span class="who">${x.mine}</span></button>`; }
+      return `<button type="button" class="imp" data-i="${i}"><span class="due ${cls}">${lab}</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc((x.gs||[x.e.g]).join("・"))}${x.e.v?`・${esc(x.e.v)}`:""}</small><small>${esc(x.t.w)}：${md(x.t.u.slice(0,10))}(${WD[dow(x.t.u.slice(0,10))]}) ${esc(x.t.u.slice(11))}まで${(x.e.tx||[]).length?`（${esc(x.e.tx[0].n)}）`:""}</small></span><span class="who">${x.mine}</span></button>`; }
     return `<button type="button" class="imp" data-i="${i}"><span class="due info">詳細</span><span class="it"><b>${esc(cleanTitle(x.e.t))}</b><small class="ev2">${md(x.e.d)}(${WD[dow(x.e.d)]})・${esc(x.e.g)}</small><small>「${esc(x.u.from)}」の詳しい内容が出ました</small></span><span class="who">${x.mine}</span></button>`; };
   const SHOW=4;
   return `<div class="imps"><h3>締切・大事なお知らせ <span class="cnt">${items.length}件</span></h3>${items.slice(0,SHOW).map(row).join("")}${items.length>SHOW?`<details><summary>ほか${items.length-SHOW}件を見る</summary>${items.slice(SHOW).map(row).join("")}</details>`:""}</div>`;
