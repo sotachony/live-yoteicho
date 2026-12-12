@@ -1151,7 +1151,10 @@ setTimeout(()=>showPop(false),400);
    ・複数のグループが出るイベントでは「1日のプラン」を作れる（TIFナビのプランのように、見るライブと行く特典会を選び、メモを残す）
    ・プランはこの端末の中だけに保存する */
 const gspan=t=>{ const [s,en]=String(t||"").split("-"); return [s||"",en||""]; };
-const gtText=e=>(e.gt||[]).map(t=>{ const [s,en]=gspan(t); return s+(en?"〜"+en:"〜"); }).join("・");
+// 「終演後」の特典会は、その日の最後のライブが終わった時間から始まる
+const lastLiveEnd=e=>{ let m=null; lineupOf(e).forEach(x=>(x.tm||[]).forEach(t=>{ const [s,en]=gspan(t); const v=toMin(en)??(toMin(s)!=null?toMin(s)+20:null); if(v!=null&&(m==null||v>m)) m=v; })); return m; };
+const hhmm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+const gtText=e=>(e.gt||[]).map(t=>{ if(t==="終演後"){ const m=lastLiveEnd(e); return m!=null?`終演後（${hhmm(m)}〜）`:"終演後"; } const [s,en]=gspan(t); return s+(en?"〜"+en:"〜"); }).join("・");
 let PLANS={}; try{ PLANS=JSON.parse(LS.getItem("plans")||"{}")||{}; }catch(e){ PLANS={}; }
 const savePlans=()=>LS.setItem("plans",JSON.stringify(PLANS));
 const planKey=e=>{ const evs=lineupOf(e); const v=(evs.find(x=>x.v)||e).v||cleanTitle(e.t); return e.d+"|"+nk(v); };
@@ -1177,7 +1180,8 @@ function planSlots(e){ // そのイベントの「ライブ」と「特典会」
   const out=[]; const seen=new Set();
   lineupOf(e).forEach(x=>{
     (x.tm||[]).forEach(t=>{ const [s,en]=gspan(t); const id=`live:${x.g}:${s}`; if(seen.has(id)) return; seen.add(id); out.push({id,kind:"live",g:x.g,s,en}); });
-    (x.gt||[]).forEach(t=>{ const [s,en]=gspan(t); const id=`greet:${x.g}:${s}`; if(seen.has(id)) return; seen.add(id); out.push({id,kind:"greet",g:x.g,s,en}); });
+    (x.gt||[]).forEach(t=>{ let [s,en]=gspan(t), after=false; if(t==="終演後"){ const m=lastLiveEnd(e); after=true; s=m!=null?hhmm(m):""; en=""; }
+      const id=`greet:${x.g}:${after?"after":s}`; if(seen.has(id)) return; seen.add(id); out.push({id,kind:"greet",g:x.g,s,en,after}); });
   });
   const p=PLANS[planKey(e)]||{}; (p.custom||[]).forEach(c=>out.push({...c,kind:"custom"}));
   return out.sort((a,b)=>(toMin(a.s)??9999)-(toMin(b.s)??9999)||(a.kind==="live"?-1:1));
@@ -1188,12 +1192,14 @@ function overlaps(list){ // かぶっている枠の組
     if(as<slotEnd(b)&&bs<slotEnd(a)){ (m[a.id]=m[a.id]||[]).push(b); (m[b.id]=m[b.id]||[]).push(a); } } return m; }
 const KIND={live:"ライブ",greet:"特典会",custom:"自分の予定"};
 const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
-const rng=x=>x.en?`${x.s}〜${x.en}`:`${x.s}〜`;
+const rng=x=>x.en?`${x.s}〜${x.en}`:(x.after?`終演後 ${x.s}〜`:`${x.s}〜`);
 // かぶっている相手ごとに「相手の名前（相手の時間）と、かぶっている時間」を書く
-const warnHtml=(w,x)=>w?w.map(y=>{ const s=Math.max(toMin(x.s),toMin(y.s)), e=Math.min(slotEnd(x),slotEnd(y));
-  return `<div class="pwarn">⚠ ${esc(y.g||y.label||"")}の${KIND[y.kind]}<span class="nw">（${esc(rng(y))}）</span>と <b>${hm(s)}〜${hm(e)}</b> がかぶっています</div>`; }).join(""):"";
+const warnHtml=(w,x)=>w?w.map(y=>{ const s=Math.max(toMin(x.s),toMin(y.s)); const ends=[x,y].map(z=>toMin(z.en)).filter(v=>v!=null);
+  const span=ends.length?`${hm(s)}〜${hm(Math.min(...ends))}`:`${hm(s)}〜`; // 終わりの時間が分からないときは作らない
+  return `<div class="pwarn">⚠ ${esc(y.g||y.label||"")}の${KIND[y.kind]}<span class="nw">（${esc(rng(y))}）</span>と <b>${span}</b> がかぶっています</div>`; }).join(""):"";
+const tmCell=x=>x.s?`${esc(x.s)}${x.en?`<small>〜${esc(x.en)}</small>`:x.after?"<small>終演後〜</small>":""}`:(x.after?"終演後":"時間<br>未定");
 function slotRow(x,on,w){
-  const tm=x.s?`${esc(x.s)}${x.en?`<small>〜${esc(x.en)}</small>`:""}`:"時間<br>未定";
+  const tm=tmCell(x);
   return `<div class="pslot ${x.kind}${on?" on":""}${on&&w?" ov":""}"><div class="pt">${tm}</div><div class="pi"><div class="pb"><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}</div>${on?warnHtml(w,x):""}</div>
     <button type="button" class="padd${on?" del":""}" data-pslot="${esc(x.id)}">${on?"削除":"＋ 追加"}</button></div>`;
 }
@@ -1211,7 +1217,7 @@ function renderPlan(){
         <div class="pcrow"><input id="pcs" type="time" aria-label="始まり"><span>〜</span><input id="pce" type="time" aria-label="終わり"></div>
         <input id="pcl" type="text" maxlength="40" placeholder="例：〇〇の特典会、物販に並ぶ" aria-label="予定の内容"><button type="button" class="btn sub" data-pcadd="1">この予定を足す</button></div>`;
   }else{
-    body=picked.length?picked.map(x=>{ const w=ov[x.id]; return `<div class="pitem ${x.kind}"><div class="pt">${x.s?esc(x.s):"未定"}${x.en?`<small>〜${esc(x.en)}</small>`:""}</div>
+    body=picked.length?picked.map(x=>{ const w=ov[x.id]; return `<div class="pitem ${x.kind}"><div class="pt">${tmCell(x)}</div>
       <div class="pi"><div><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}<button type="button" class="pdel" data-pslot="${esc(x.id)}" aria-label="プランから外す">×</button></div>
       ${warnHtml(w,x)}
       <textarea class="pmemo" data-pmemo="${esc(x.id)}" rows="1" maxlength="200" placeholder="メモ（例：16:30に移動）">${esc((p.memo||{})[x.id]||"")}</textarea></div></div>`; }).join("")
