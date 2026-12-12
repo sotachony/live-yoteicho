@@ -1147,14 +1147,100 @@ migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
 
-/* ===== 特典会の時間（2026-12-12） ===== */
+/* ===== 特典会の時間と「1日のプラン」（2026-12-12） =====
+   ・予定データの gt（特典会の時間）があれば、出演グループの一覧・詳しい画面に出す
+   ・複数のグループが出るイベントでは「1日のプラン」を作れる（TIFナビのプランのように、見るライブと行く特典会を選び、メモを残す）
+   ・プランはこの端末の中だけに保存する */
 const gspan=t=>{ const [s,en]=String(t||"").split("-"); return [s||"",en||""]; };
 const gtText=e=>(e.gt||[]).map(t=>{ const [s,en]=gspan(t); return s+(en?"〜"+en:"〜"); }).join("・");
+let PLANS={}; try{ PLANS=JSON.parse(LS.getItem("plans")||"{}")||{}; }catch(e){ PLANS={}; }
+const savePlans=()=>LS.setItem("plans",JSON.stringify(PLANS));
+const planKey=e=>{ const evs=lineupOf(e); const v=(evs.find(x=>x.v)||e).v||cleanTitle(e.t); return e.d+"|"+nk(v); };
+let planEv=null, planTab="tt";
+
+// 出演グループの一覧に特典会の時間を足す
 const _lineupHtmlGT=lineupHtml;
 lineupHtml=function(e){ let h=_lineupHtmlGT(e); if(!h) return h;
   lineupOf(e).forEach(x=>{ if(!(x.gt||[]).length) return; const i=DATA.events.indexOf(x);
     h=h.replace(new RegExp(`class="lu([^"]*)" (data-lu="${i}"[^>]*>[\\s\\S]*?)(</button>)`),`class="lu$1 hasgt" $2<span class="lug">🎁 特典会 ${esc(gtText(x))}</span>$3`); });
   return h; };
-const _openSheetGT=openSheet;
-openSheet=function(e){ _openSheetGT(e); const sh=document.getElementById("sheet");
-  if((e.gt||[]).length && !sh.querySelector(".lubox")){ const at=sh.querySelector(".btns"); const h=`<div class="gtline">🎁 特典会 ${esc(gtText(e))}</div>`; at?at.insertAdjacentHTML("beforebegin",h):sh.insertAdjacentHTML("beforeend",h); } };
+
+const _openSheetPL=openSheet;
+openSheet=function(e){ _openSheetPL(e); const sh=document.getElementById("sheet");
+  // 1組だけの予定でも、特典会の時間が分かっていれば出す
+  if((e.gt||[]).length && !sh.querySelector(".lubox")){ const at=sh.querySelector(".btns"); const h=`<div class="gtline">🎁 特典会 ${esc(gtText(e))}</div>`; at?at.insertAdjacentHTML("beforebegin",h):sh.insertAdjacentHTML("beforeend",h); }
+  const gs=new Set(lineupOf(e).map(x=>x.g)); if(gs.size<2) return;
+  const p=PLANS[planKey(e)]; const n=p?(p.items||[]).length:0;
+  const b=`<button type="button" class="planbtn" data-plan="${DATA.events.indexOf(e)}"><span class="pbt">🗓 この日のプラン<small>${n?`${n}件を予定中`:"見るライブ・行く特典会を選んでメモ"}</small></span><span>›</span></button>`;
+  const at=sh.querySelector(".lubox")||sh.querySelector(".btns"); at?at.insertAdjacentHTML("beforebegin",b):sh.insertAdjacentHTML("beforeend",b); };
+
+function planSlots(e){ // そのイベントの「ライブ」と「特典会」の枠を時間順に並べる
+  const out=[]; const seen=new Set();
+  lineupOf(e).forEach(x=>{
+    (x.tm||[]).forEach(t=>{ const [s,en]=gspan(t); const id=`live:${x.g}:${s}`; if(seen.has(id)) return; seen.add(id); out.push({id,kind:"live",g:x.g,s,en}); });
+    (x.gt||[]).forEach(t=>{ const [s,en]=gspan(t); const id=`greet:${x.g}:${s}`; if(seen.has(id)) return; seen.add(id); out.push({id,kind:"greet",g:x.g,s,en}); });
+  });
+  const p=PLANS[planKey(e)]||{}; (p.custom||[]).forEach(c=>out.push({...c,kind:"custom"}));
+  return out.sort((a,b)=>(toMin(a.s)??9999)-(toMin(b.s)??9999)||(a.kind==="live"?-1:1));
+}
+const slotEnd=x=>toMin(x.en)??((toMin(x.s)??0)+(x.kind==="greet"?60:20));
+function overlaps(list){ // かぶっている枠の組
+  const m={}; for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){ const a=list[i],b=list[j]; const as=toMin(a.s),bs=toMin(b.s); if(as==null||bs==null) continue;
+    if(as<slotEnd(b)&&bs<slotEnd(a)){ (m[a.id]=m[a.id]||[]).push(b); (m[b.id]=m[b.id]||[]).push(a); } } return m; }
+const KIND={live:"ライブ",greet:"特典会",custom:"自分の予定"};
+const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+const rng=x=>x.en?`${x.s}〜${x.en}`:`${x.s}〜`;
+// かぶっている相手ごとに「相手の名前（相手の時間）と、かぶっている時間」を書く
+const warnHtml=(w,x)=>w?w.map(y=>{ const s=Math.max(toMin(x.s),toMin(y.s)), e=Math.min(slotEnd(x),slotEnd(y));
+  return `<div class="pwarn">⚠ ${esc(y.g||y.label||"")}の${KIND[y.kind]}<span class="nw">（${esc(rng(y))}）</span>と <b>${hm(s)}〜${hm(e)}</b> がかぶっています</div>`; }).join(""):"";
+function slotRow(x,on,w){
+  const tm=x.s?`${esc(x.s)}${x.en?`<small>〜${esc(x.en)}</small>`:""}`:"時間<br>未定";
+  return `<div class="pslot ${x.kind}${on?" on":""}${on&&w?" ov":""}"><div class="pt">${tm}</div><div class="pi"><div class="pb"><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}</div>${on?warnHtml(w,x):""}</div>
+    <button type="button" class="padd${on?" del":""}" data-pslot="${esc(x.id)}">${on?"削除":"＋ 追加"}</button></div>`;
+}
+function renderPlan(){
+  const e=planEv; if(!e) return; const k=planKey(e); const p=PLANS[k]||{items:[],memo:{},note:"",custom:[]};
+  const slots=planSlots(e); const picked=slots.filter(x=>p.items.includes(x.id)); const ov=overlaps(picked);
+  const evs=lineupOf(e); const title=clusterTitle({evs}); const v=(evs.find(x=>x.v)||e).v||"";
+  const noGt=[...new Set(evs.filter(x=>!(x.gt||[]).length).map(x=>x.g))];
+  let body="";
+  if(planTab==="tt"){
+    body=`<p class="phint">見たいライブ・行きたい特典会を「＋ 追加」で選ぶと「マイプラン」に並びます。</p>`+
+      slots.map(x=>slotRow(x,p.items.includes(x.id),ov[x.id])).join("")+
+      (noGt.length?`<p class="pnote">特典会の時間がまだ分からないグループ：${noGt.map(esc).join("、")}。下の「自分で予定を足す」で入れられます。</p>`:"")+
+      `<div class="pcustom"><div class="luh">✏️ 自分で予定を足す <small>特典会・物販・移動など</small></div>
+        <div class="pcrow"><input id="pcs" type="time" aria-label="始まり"><span>〜</span><input id="pce" type="time" aria-label="終わり"></div>
+        <input id="pcl" type="text" maxlength="40" placeholder="例：〇〇の特典会、物販に並ぶ" aria-label="予定の内容"><button type="button" class="btn sub" data-pcadd="1">この予定を足す</button></div>`;
+  }else{
+    body=picked.length?picked.map(x=>{ const w=ov[x.id]; return `<div class="pitem ${x.kind}"><div class="pt">${x.s?esc(x.s):"未定"}${x.en?`<small>〜${esc(x.en)}</small>`:""}</div>
+      <div class="pi"><div><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}<button type="button" class="pdel" data-pslot="${esc(x.id)}" aria-label="プランから外す">×</button></div>
+      ${warnHtml(w,x)}
+      <textarea class="pmemo" data-pmemo="${esc(x.id)}" rows="1" maxlength="200" placeholder="メモ（例：16:30に移動）">${esc((p.memo||{})[x.id]||"")}</textarea></div></div>`; }).join("")
+      :`<div class="empty">まだ予定がありません。「タイムテーブル」で見るライブ・行く特典会を選んでください。</div>`;
+    body+=`<div class="pcustom"><div class="luh">📝 この日のメモ</div><textarea id="pnote" rows="3" maxlength="1000" placeholder="集合場所・持ち物・物販で買うものなど">${esc(p.note||"")}</textarea></div>`;
+  }
+  document.getElementById("plan").innerHTML=`<div class="phead"><button type="button" class="pback" data-pclose="1" aria-label="戻る">‹</button>
+    <div><b>${md(e.d)}(${WD[dow(e.d)]}) ${esc(title)}</b><small>${esc(v)}</small></div></div>
+    <div class="ptabs"><button type="button" data-ptab="tt" class="${planTab==="tt"?"on":""}">タイムテーブル</button><button type="button" data-ptab="my" class="${planTab==="my"?"on":""}">マイプラン（${picked.length}）</button></div>
+    <div class="pbody">${body}</div>`;
+}
+function openPlan(e){ planEv=e; planTab=(PLANS[planKey(e)]||{}).items?.length?"my":"tt"; renderPlan(); const el=document.getElementById("plan"); el.style.display="block"; el.scrollTop=0; }
+(function(){ const d=document.createElement("div"); d.id="plan"; d.setAttribute("role","dialog"); document.body.appendChild(d);
+  document.addEventListener("click",ev=>{ const t=ev.target; if(!t.closest) return;
+    const pb=t.closest("button[data-plan]"); if(pb){ ev.stopImmediatePropagation(); const e=DATA.events[+pb.dataset.plan]; if(e){ closeSheet(); openPlan(e); } return; }
+    if(!t.closest("#plan")) return;
+    const k=planEv&&planKey(planEv); const p=k&&(PLANS[k]=PLANS[k]||{items:[],memo:{},note:"",custom:[]});
+    if(t.closest("[data-pclose]")){ document.getElementById("plan").style.display="none"; openSheet(planEv); return; }
+    const tb=t.closest("[data-ptab]"); if(tb){ planTab=tb.dataset.ptab; renderPlan(); return; }
+    const sl=t.closest("[data-pslot]"); if(sl){ const id=sl.dataset.pslot; const i=p.items.indexOf(id);
+      if(i>=0){ p.items.splice(i,1); if(id.startsWith("custom:")) p.custom=(p.custom||[]).filter(c=>c.id!==id); } else p.items.push(id);
+      savePlans(); const y=document.getElementById("plan").scrollTop; renderPlan(); document.getElementById("plan").scrollTop=y; return; }
+    if(t.closest("[data-pcadd]")){ const s=document.getElementById("pcs").value, en=document.getElementById("pce").value, l=document.getElementById("pcl").value.trim();
+      if(!s||!l){ toast("始まりの時間と内容を入れてください"); return; }
+      const id="custom:"+Date.now(); (p.custom=p.custom||[]).push({id,s,en,label:l}); p.items.push(id); savePlans(); renderPlan(); toast("マイプランに足しました"); }
+  },true);
+  document.addEventListener("input",ev=>{ const t=ev.target; if(!t.closest||!t.closest("#plan")||!planEv) return;
+    const k=planKey(planEv); const p=PLANS[k]=PLANS[k]||{items:[],memo:{},note:"",custom:[]};
+    if(t.dataset.pmemo){ (p.memo=p.memo||{})[t.dataset.pmemo]=t.value; savePlans(); }
+    if(t.id==="pnote"){ p.note=t.value; savePlans(); } });
+})();
