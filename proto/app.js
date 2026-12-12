@@ -1214,7 +1214,7 @@ function renderPlan(){
     body=picked.length?picked.map(x=>{ const w=ov[x.id]; return `<div class="pitem ${x.kind}"><div class="pt">${x.s?esc(x.s):"未定"}${x.en?`<small>〜${esc(x.en)}</small>`:""}</div>
       <div class="pi"><div><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}<button type="button" class="pdel" data-pslot="${esc(x.id)}" aria-label="プランから外す">×</button></div>
       ${warnHtml(w,x)}
-      <textarea class="pmemo" data-pmemo="${esc(x.id)}" rows="1" maxlength="200" placeholder="メモ（例：前方で見る）">${esc((p.memo||{})[x.id]||"")}</textarea></div></div>`; }).join("")
+      <textarea class="pmemo" data-pmemo="${esc(x.id)}" rows="1" maxlength="200" placeholder="メモ（例：16:30に移動）">${esc((p.memo||{})[x.id]||"")}</textarea></div></div>`; }).join("")
       :`<div class="empty">まだ予定がありません。「タイムテーブル」で見るライブ・行く特典会を選んでください。</div>`;
     body+=`<div class="pcustom"><div class="luh">📝 この日のメモ</div><textarea id="pnote" rows="3" maxlength="1000" placeholder="集合場所・持ち物・物販で買うものなど">${esc(p.note||"")}</textarea></div>`;
   }
