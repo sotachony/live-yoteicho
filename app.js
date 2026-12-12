@@ -1146,3 +1146,15 @@ document.addEventListener("input", ev=>{ if(ev.target.id!=="rq") return; recQ=ev
 migrateKeys();
 render();
 setTimeout(()=>showPop(false),400);
+
+/* ===== 特典会の時間（2026-12-12） ===== */
+const gspan=t=>{ const [s,en]=String(t||"").split("-"); return [s||"",en||""]; };
+const gtText=e=>(e.gt||[]).map(t=>{ const [s,en]=gspan(t); return s+(en?"〜"+en:"〜"); }).join("・");
+const _lineupHtmlGT=lineupHtml;
+lineupHtml=function(e){ let h=_lineupHtmlGT(e); if(!h) return h;
+  lineupOf(e).forEach(x=>{ if(!(x.gt||[]).length) return; const i=DATA.events.indexOf(x);
+    h=h.replace(new RegExp(`class="lu([^"]*)" (data-lu="${i}"[^>]*>[\\s\\S]*?)(</button>)`),`class="lu$1 hasgt" $2<span class="lug">🎁 特典会 ${esc(gtText(x))}</span>$3`); });
+  return h; };
+const _openSheetGT=openSheet;
+openSheet=function(e){ _openSheetGT(e); const sh=document.getElementById("sheet");
+  if((e.gt||[]).length && !sh.querySelector(".lubox")){ const at=sh.querySelector(".btns"); const h=`<div class="gtline">🎁 特典会 ${esc(gtText(e))}</div>`; at?at.insertAdjacentHTML("beforebegin",h):sh.insertAdjacentHTML("beforeend",h); } };
