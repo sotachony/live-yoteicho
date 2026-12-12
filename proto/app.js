@@ -1187,10 +1187,14 @@ function overlaps(list){ // かぶっている枠の組
   const m={}; for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){ const a=list[i],b=list[j]; const as=toMin(a.s),bs=toMin(b.s); if(as==null||bs==null) continue;
     if(as<slotEnd(b)&&bs<slotEnd(a)){ (m[a.id]=m[a.id]||[]).push(b); (m[b.id]=m[b.id]||[]).push(a); } } return m; }
 const KIND={live:"ライブ",greet:"特典会",custom:"自分の予定"};
-const warnHtml=w=>w?`<div class="pwarn">⚠ ${w.map(y=>esc((y.g||y.label||""))+"の"+KIND[y.kind]).join("・")}と時間がかぶっています</div>`:"";
+const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+const rng=x=>x.en?`${x.s}〜${x.en}`:`${x.s}〜`;
+// かぶっている相手ごとに「相手の名前（相手の時間）と、かぶっている時間」を書く
+const warnHtml=(w,x)=>w?w.map(y=>{ const s=Math.max(toMin(x.s),toMin(y.s)), e=Math.min(slotEnd(x),slotEnd(y));
+  return `<div class="pwarn">⚠ ${esc(y.g||y.label||"")}の${KIND[y.kind]}<span class="nw">（${esc(rng(y))}）</span>と <b>${hm(s)}〜${hm(e)}</b> がかぶっています</div>`; }).join(""):"";
 function slotRow(x,on,w){
   const tm=x.s?`${esc(x.s)}${x.en?`<small>〜${esc(x.en)}</small>`:""}`:"時間<br>未定";
-  return `<div class="pslot ${x.kind}${on?" on":""}${on&&w?" ov":""}"><div class="pt">${tm}</div><div class="pi"><div class="pb"><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}</div>${on?warnHtml(w):""}</div>
+  return `<div class="pslot ${x.kind}${on?" on":""}${on&&w?" ov":""}"><div class="pt">${tm}</div><div class="pi"><div class="pb"><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}</div>${on?warnHtml(w,x):""}</div>
     <button type="button" class="padd${on?" del":""}" data-pslot="${esc(x.id)}">${on?"削除":"＋ 追加"}</button></div>`;
 }
 function renderPlan(){
@@ -1209,7 +1213,7 @@ function renderPlan(){
   }else{
     body=picked.length?picked.map(x=>{ const w=ov[x.id]; return `<div class="pitem ${x.kind}"><div class="pt">${x.s?esc(x.s):"未定"}${x.en?`<small>〜${esc(x.en)}</small>`:""}</div>
       <div class="pi"><div><span class="pk ${x.kind}">${KIND[x.kind]}</span>${x.g?gpill(x.g):`<b>${esc(x.label||"")}</b>`}<button type="button" class="pdel" data-pslot="${esc(x.id)}" aria-label="プランから外す">×</button></div>
-      ${warnHtml(w)}
+      ${warnHtml(w,x)}
       <textarea class="pmemo" data-pmemo="${esc(x.id)}" rows="1" maxlength="200" placeholder="メモ（例：前方で見る）">${esc((p.memo||{})[x.id]||"")}</textarea></div></div>`; }).join("")
       :`<div class="empty">まだ予定がありません。「タイムテーブル」で見るライブ・行く特典会を選んでください。</div>`;
     body+=`<div class="pcustom"><div class="luh">📝 この日のメモ</div><textarea id="pnote" rows="3" maxlength="1000" placeholder="集合場所・持ち物・物販で買うものなど">${esc(p.note||"")}</textarea></div>`;
